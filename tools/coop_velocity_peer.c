@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include "coop_manual_peer.h"
 
 // Round-trip real captured poses through a separate ENet worker. Position is offset
 // for inspection only; this tool never creates or controls a guest actor.
@@ -58,7 +59,8 @@ static int pose_echo(CoopNet *net, float offset) {
 int main(int argc, char **argv) {
     int echo=(argc==5 || argc==6) && !strcmp(argv[4],"--pose-echo");
     int relay=argc==5 && !strcmp(argv[4],"--native-pose-relay");
-    if ((argc != 4 && !echo && !relay) || strlen(argv[2]) != 64) return 2;
+    int manual=argc==5 && !strcmp(argv[4],"--manual-control");
+    if ((argc != 4 && !echo && !relay && !manual) || strlen(argv[2]) != 64) return 2;
     char *end;
     float offset=3;
     if (echo && argc==6) {
@@ -78,6 +80,11 @@ int main(int argc, char **argv) {
     if (!coop_net_player_id(argv[3],&config.player)) return 2;
     CoopNet *net=coop_net_create();
     if (!net) return 2;
+    if (manual) {
+        int result=coop_manual_peer(net,&config);
+        coop_net_destroy(net);
+        return result;
+    }
     coop_net_configure(net,&config);
     if (echo) {
         int result=pose_echo(net,offset);

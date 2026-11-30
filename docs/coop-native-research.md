@@ -1,5 +1,37 @@
 # Co-op native research notes
 
+## Integrated activity and manual preview (November 30, 2026)
+
+The smaller policy experiment is now authored runtime source in `runtime/coop_activity.c`
+`__wrap_f_70003476e4`, behind the explicit v143-only `--coop-native-activity` build flag. It always executes
+its original callee, checks ownership before/after, preserves the native CPU/FP result except for the scoped
+boolean and retains the twenty-second expiry. Game-free tests link through the actual LLD wrapper and cover
+missing/CRLF markers, foreign caller/policy/body, invalid code, retirement/generation changes, expiry, CPU/FP
+preservation, incompatible runtime version and the default-disabled module. No lifter/generated C changed.
+
+`run-14770fb3f4` passed all requested longer-walk/native-pose/reconnect gates on the integrated executable,
+SHA-256 `f125ea4fdc5f7ccf07b045f7f7fb42c9922344e28255d3901ea0efe0803bb915`. Actor 887/gen3 selected the
+active policy at world 11.616890 s (body observation 7.443013 s); actor 908/gen3 at 24.350096 s (20.916797 s).
+Both scoped events correlated with separately accepted movement/removal lifetimes. Source saves stayed
+unchanged and all game/peer exits were normal. This supersedes the earlier statement that the wrapper is private.
+
+`tools/coop_manual_peer.h` provides a focused Win32 keyboard window whose copied velocity feeds the existing
+ENet worker. It has no guest-pointer access. `tools/coop_manual_preview.py` launches that path on a verified
+save copy with two attempts. The first Enter connects; focus loss/brake clears velocity. It deliberately keeps
+all fixed native budgets. `tests/coop_manual_check.py` exercises the real hidden window-message handler.
+
+Integration run `run-930136547a` sent Enter/D/A/D+S and focus-loss messages only to the runner's own hidden
+controller windows, never to global input or another application. Both native actors moved (horizontal spans
+about 2.47/1.75 m and 2.58/1.92 m on X/Z), and both passed consumer, figure/origin, visibility and retirement
+checks. Both peers/game exited normally and source saves were unchanged. This exercises the manual transport
+path automatically; human acceptance remains false. Its scripted motion checks do not pass because the manual
+trajectory has a different diagonal and no two scripted publication gaps. `diagnostic_passed` is null for a
+manual preview, with the source/exit checks reported separately. Do not relabel this as sustained human play.
+
+The next implementation is session-owned renewal for five-minute manual movement. The fixed eight-second,
+256-request and twenty-second limits remain; the carrier-appearance issue is deferred. Follow the current
+[playable plan](coop-phase2.md) instead of repeating the historical experiments below.
+
 ## Active-policy experiment and remaining integration (November 25, 2026)
 
 Read-only `coop_adapter_activity_request` records the original owned NPC's suspend/wake arguments,
@@ -39,7 +71,7 @@ unchanged. The existing 200 ms receive lease, eight-second/256-request movement 
 creation slots were unchanged. These are short scripted-loopback results, not persistent activity, human
 control, Internet acceptance or a completed Phase 2.
 
-**The wrapper is not integrated into public builds yet.** Ordinary builds retain read-only instrumentation
+**At the November 25 checkpoint the wrapper was not integrated.** Ordinary builds then retained read-only instrumentation
 and the longer-walk failure. Next, integrate the smaller wrapper behind an explicit v143 build flag and
 copied-profile runner option; test original forwarding, identity changes, code mismatch, strict markers,
 CPU/FP preservation and expiry, then repeat on/off and nearby native regressions. Do not promote the larger

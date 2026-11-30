@@ -62,7 +62,18 @@ def package(game, out):
     exe = folder / 'totk.exe'
     if not exe.is_file():
         raise SystemExit(f'{exe} does not exist; build first')
-    shutil.copy2(exe, folder / 'totk-coop.exe')
+    feature_env=dict(os.environ,PATH='C:/msys64/ucrt64/bin'+os.pathsep+os.environ.get('PATH',''))
+    feature=subprocess.run([str(exe),'--probe-coop-activity'],capture_output=True,text=True,check=True,env=feature_env)
+    match=re.search(r'^coop native activity build: ([01])$',feature.stdout,re.M)
+    if not match:
+        raise SystemExit('The executable does not report its native activity build feature; rebuild first')
+    # Replace the inode so an earlier hardlinked diagnostic executable remains immutable.
+    temporary=folder/f'.totk-coop-{uuid.uuid4().hex}.exe'
+    try:
+        shutil.copy2(exe,temporary)
+        os.replace(temporary,folder/'totk-coop.exe')
+    finally:
+        temporary.unlink(missing_ok=True)
     for name in ('totk_xlate.exe', 'totk_xlate.id'):
         source = game / name
         if not source.is_file():
@@ -93,10 +104,18 @@ def package(game, out):
     protocol = int(re.search(r'^#define COOP_PROTOCOL (\d+)u$',
                             (ROOT / 'runtime/coop_wire.h').read_text(), re.M)[1])
     record = dict(marker=GENERATED_MARKER, game_version='1.4.3', protocol=protocol, native_gameplay_enabled=False,
-                  executable_sha256=digest(folder / 'totk-coop.exe'),
+                  executable_sha256=digest(folder / 'totk-coop.exe'),native_activity_wrapper=bool(int(match[1])),
                   exefs=str(game / 'exefs'), romfs=str(game / 'romfs'),
                   profiles=str(out / 'profiles'), status='Presence and native integration diagnostics only')
     (out / 'build-info.json').write_text(json.dumps(record, indent=2) + '\n', encoding='utf-8')
+    if record['native_activity_wrapper']:
+        lines=['@echo off',f'@rem {GENERATED_MARKER}','setlocal',
+               'echo Manual native preview: two attempts, at most 8 world seconds each.',
+               'echo Use an OFFLINE profile. The runner copies its save before launching.',
+               f'cd /d "{ROOT}"',
+               f'"{sys.executable}" "{ROOT / "tools/coop_manual_preview.py"}" --build-dir "{out}" --prompt-seed',
+               'pause','endlocal']
+        (out/'start-manual-preview.bat').write_text('\r\n'.join(lines)+'\r\n',encoding='utf-8')
     (out / 'README.txt').write_text(
         'Experimental co-op diagnostics, not a playable cooperative campaign.\n'
         'Use start-host.bat / start-client.bat on the private VPN, or start-bot.bat for the visual test.\n'
@@ -114,6 +133,8 @@ def main():
     ap.add_argument('--out', type=Path, default=ROOT / 'build/coop-v143')
     ap.add_argument('--jobs', type=int, default=4)
     ap.add_argument('--package-only', action='store_true', help='package and probe an already built isolated executable')
+    ap.add_argument('--coop-native-activity', action='store_true',
+                    help='include the opt-in native active-policy diagnostic; ordinary launches remain unchanged')
     args = ap.parse_args()
     game, out = args.game_dir.resolve(), args.out.resolve()
     if not out.is_relative_to((ROOT / 'build').resolve()) or out == (ROOT / 'build').resolve():
@@ -154,6 +175,7 @@ def main():
         common = [sys.executable, ROOT / 'tools/build_game.py', '--version', 'v143', '--gen', out / 'generated',
                   '--exefs', game / 'exefs', '--romfs', game / 'romfs',
                   '--profile', out / 'profiles/test', '--jobs', args.jobs]
+        if args.coop_native_activity: common.append('--coop-native-activity')
         run([*common, '--out', out / 'runtime', '--make-runtime-lib'], out / 'runtime-build.log', env)
         run([*common, '--out', out / 'game', '--runtime-lib', out / 'runtime/libtotkrt.a'], out / 'game-build.log', env)
     for probe in ('--selftest', '--probe-cfg'):

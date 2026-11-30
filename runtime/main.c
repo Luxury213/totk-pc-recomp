@@ -30,6 +30,7 @@
 
 #include "cfg.h"
 #include "coop_adapter.h"
+#include "coop_activity.h"
 #include "coop_native_probe.h"
 #include "coop_gear_probe.h"
 #include "host.h"
@@ -623,7 +624,7 @@ static int probe_crash(int null) {
 
 static int usage(const char *argv0) {
     fprintf(stderr, "usage: %s [--exefs DIR] [--romfs DIR] [--profile DIR] [--selftest | --probe-loader | "
-                    "--probe-cfg | --probe-dpi | --probe-mods | --probe-playtime | --probe-kernel | --probe-ipc | --probe-services | --probe-fs | --probe-gfx-abi | "
+                    "--probe-cfg | --probe-coop-activity | --probe-dpi | --probe-mods | --probe-playtime | --probe-kernel | --probe-ipc | --probe-services | --probe-fs | --probe-gfx-abi | "
                     "--probe-nvn | --probe-nvn-tex | --probe-window | --probe-shader | --probe-vkmem | "
                     "--probe-vkexec | --probe-astc | --probe-movie | --probe-crash-call | --probe-crash-null | --probe-discord | "
                     "--prepare-shaders | --warm-shaders | --boot |--seconds S [--shot PNG]]\n", argv0);
@@ -735,6 +736,10 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (!strcmp(mode, "--selftest")) return selftest();
+    if (!strcmp(mode, "--probe-coop-activity")) {
+        printf("coop native activity build: %d\n",coop_activity_compiled());
+        return 0;
+    }
     if (!strcmp(mode, "--probe-loader")) return probe_loader();
     if (!strcmp(mode, "--probe-crash-call")) return probe_crash(0);
     if (!strcmp(mode, "--probe-crash-null")) return probe_crash(1);

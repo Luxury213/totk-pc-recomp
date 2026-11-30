@@ -392,7 +392,8 @@ def port_version():
     return path.read_text(encoding='utf-8').strip() if path.is_file() else 'unknown'
 
 
-def ninja_file(gen, out, mods, pool_depth, skip=(), prebuilt=False, runtime_lib=None, make_lib=False, stamp=None):
+def ninja_file(gen, out, mods, pool_depth, skip=(), prebuilt=False, runtime_lib=None, make_lib=False, stamp=None,
+               coop_activity=False):
     """build.ninja text, and the object lists per module. With prebuilt the generated objects already exist in
     out/obj and are link inputs without a compile edge. runtime_lib: a prebuilt library replaces the runtime objects
     except INSTALL_SIDE. make_lib: build only that library, from the runtime objects except INSTALL_SIDE. stamp: the
@@ -413,7 +414,7 @@ def ninja_file(gen, out, mods, pool_depth, skip=(), prebuilt=False, runtime_lib=
         f'cc = {cache}{cmd_arg(CLANG.as_posix())}',
         f'genflags = {" ".join(GEN_FLAGS)} {inc}',
         f'rtflags = {" ".join(RT_FLAGS)} {rt_inc}',
-        f'ldflags = {" ".join(LINK_FLAGS)}',
+        f'ldflags = {" ".join(LINK_FLAGS + (["-Wl,--wrap=f_70003476e4"] if coop_activity else []))}',
         f'libs = {" ".join(libs)}',
         '',
         'pool gen',
@@ -443,6 +444,10 @@ def ninja_file(gen, out, mods, pool_depth, skip=(), prebuilt=False, runtime_lib=
         '',
     ]
     objs = {}
+    if coop_activity:
+        lines += ['rule cc_coop_activity',
+                  '  command = $cc $rtflags -DCOOP_NATIVE_ACTIVITY=1 -MD -MF $out.d -c $in -o $out',
+                  '  deps = gcc', '  depfile = $out.d', '  description = CC $in', '']
     pgo_dep = f' | {ninja_path(PGO_INPUT)}' if PGO_INPUT else ''
     for mod, files in mods.items():
         objs[mod] = []
@@ -467,7 +472,8 @@ def ninja_file(gen, out, mods, pool_depth, skip=(), prebuilt=False, runtime_lib=
                          f'{ninja_path(RUNTIME / "totk.ico")}')
         else:
             stamp_dep = (' | ' if not pgo_dep else ' ') + ninja_path(stamp) if stamp else ''
-            lines.append(f'build {ninja_path(o)}: cc_rt {ninja_path(src)}{pgo_dep}{stamp_dep}')
+            rule = 'cc_coop_activity' if coop_activity and src.name=='coop_activity.c' else 'cc_rt'
+            lines.append(f'build {ninja_path(o)}: {rule} {ninja_path(src)}{pgo_dep}{stamp_dep}')
         rt.append(o)
     objs['runtime'] = rt
     every = [o for v in objs.values() for o in v]
@@ -836,7 +842,11 @@ def main():
                          '.profdata (tools/pgo.py merge)')
     ap.add_argument('--expected', type=Path,
                     help='expected hashes (default tools/data/expected-<display version>.json)')
+    ap.add_argument('--coop-native-activity', action='store_true',
+                    help='compile/link the copied-profile NPC active-policy experiment (v143 only)')
     args = ap.parse_args()
+    if args.coop_native_activity and args.version!='v143':
+        ap.error('--coop-native-activity requires --version v143')
     set_cpu(args.cpu)
 
     gen = (args.gen or ROOT / 'generated' / args.version).resolve()
@@ -955,7 +965,7 @@ def main():
                  f'INSTALL_SIDE source beside {runtime_lib.name}')
     stamp = install_stamp(out, runtime_lib) if runtime_lib else None
     text, objs, exe = ninja_file(gen, out, mods, jobs, skip, pairs is not None, runtime_lib,
-                                 args.make_runtime_lib, stamp)
+                                 args.make_runtime_lib, stamp, coop_activity=args.coop_native_activity)
     write_if_changed(out / 'build.ninja', text)
 
     env = dict(os.environ)

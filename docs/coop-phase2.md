@@ -1,6 +1,6 @@
 # Co-op plan: deliver a playable exploration prototype
 
-Updated November 25, 2026. This delivery order supersedes earlier investigation-first and equipment-first
+Updated November 30, 2026. This delivery order supersedes earlier investigation-first and equipment-first
 instructions. Phase 2 is still incomplete. The next deliverable is a build the user can control and play.
 
 ## First playable target
@@ -13,19 +13,23 @@ away within that loaded area. The user can launch, connect and move without a de
 Start with ground exploration and basic idle/run presentation. Use isolated development profiles and the fixed
 black-haired Link figure. The first prototype does not promise shared combat, inventory, quests or saves.
 
-## Starting point
+## Current implementation
 
-- ENet sessions, copied snapshots, original Link poses and bounded native NPC creation/movement/removal exist.
-- Two private longer-walk experiments passed all requested bounded gates. The smaller successful version
-  preserves the native active-policy branch; it has not been integrated into public builds.
-- Public source checkpoint: `20b738680e07111855b5a90018037bcd1a233ec4`. The restored ordinary executable has
-  observation only. Movement still has eight-second/256-request limits, activity a private twenty-second
-  limit, and creation two retained slots. There is no continuous human-controlled companion yet.
-- Each PC's world is currently independent. Shared enemies, items and progression require later authority work.
+- Delivery 1 is integrated: `--coop-native-activity` builds the native active-policy wrapper from authored source.
+  `--native-keep-active` arms it only in a fresh copied-profile test. The longer-walk run `run-14770fb3f4`
+  passed every requested motion, pose, lifecycle, continuity and active-policy gate on both actors.
+- Delivery 2 has a runnable keyboard preview: `tools/coop_manual_preview.py` and the generated
+  `start-manual-preview.bat`. Enter connects, WASD/arrows steer and Space brakes. Focus loss stops input.
+  The window-to-ENet-to-native-body path was exercised in `run-930136547a` through messages sent only to
+  owned hidden controller windows. Both actors moved and retired; source saves were unchanged. Actual
+  hands-on user acceptance is pending, and manual reports do not claim the scripted sequence passed.
+- The preview retains eight world seconds/256 requests per actor, twenty seconds of activity protection and
+  two retained creation slots. Continuous five-minute control and two-PC gameplay are still unimplemented.
+- Each PC's world is independent. Shared enemies, items and progression require later authority work.
 
 Use [native research](coop-native-research.md) for evidence and [the handover](coop-next-session.md) to resume.
-Use [the development guide](coop-development.md) for build commands. Reuse the current 0.4.0 integration and
-1.4.3 content, generated objects, figure and networking code.
+The [development guide](coop-development.md#manual-native-companion-preview) gives manual launch instructions.
+Reuse the current 0.4.0 integration and 1.4.3 content, generated objects, figure and networking code.
 
 ## Delivery order
 
@@ -40,7 +44,7 @@ Delivery 2 is a manually testable technical preview using one full game and a li
 is the first playable multiplayer exploration prototype. A scripted peer or one-way visual echo cannot complete
 delivery 4. Match both directions; displaying a pose is insufficient if the companion body stops or drifts away.
 
-**Next session starts with delivery 1, then wires manual input for delivery 2.** Prefer a small executable feature
+**Next session starts with delivery 3, using the existing manual preview.** Prefer a small executable feature
 and a user launch command as the session output. If one cannot be delivered, record the exact failed operation
 and the smallest code change needed next. Further investigation must resolve a blocker in these four deliveries.
 

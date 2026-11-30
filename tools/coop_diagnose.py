@@ -808,6 +808,26 @@ def native_activity_summary(lines,continuity):
                 native_keep_active_verified=False,native_calls_added=False)
 
 
+def native_active_policy_summary(lines,reconnect):
+    events=[]; malformed=0
+    for line in lines:
+        if 'coop native active policy:' not in line: continue
+        m=re.search(r'active policy: generation (\d+), actor id (-?\d+), world us (\d+), observed us (\d+); original predicate zero to one, owned body rechecked, twenty-second limit',line)
+        if not m: malformed+=1; continue
+        g,a,t,o=map(int,m.groups())
+        events.append(dict(generation=g,actor_id=a,world_us=t,observed_us=o))
+    bindings=reconnect.get('bindings',[]); cleanups=reconnect.get('cleanups',[])
+    valid=(not malformed and len(events)==len(bindings)==len(cleanups)==2 and
+           len({(e['generation'],e['actor_id']) for e in events})==2 and reconnect.get('acceptance_passed',False))
+    for event in events:
+        same=lambda x: all(event[k]==x[k] for k in ('generation','actor_id'))
+        b=next((b for b in bindings if same(b)),None); c=next((c for c in cleanups if same(c)),None)
+        valid=valid and bool(b and c and 0<event['observed_us']<=b['world_us'] and
+            event['observed_us']<=event['world_us']<=c['world_us'] and event['world_us']-event['observed_us']<=20000000)
+    return dict(events=events,malformed_events=malformed,acceptance_passed=bool(valid),
+                persistent_activity_verified=False,native_calls_added=False,physics_stores_added=False)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--build-dir', type=Path, default=ROOT / 'build/coop-v143')
@@ -854,6 +874,10 @@ def main():
                     help='retain the longer pose-relay walk to reproduce interrupted native updates; requires --native-pose-relay')
     ap.add_argument('--native-pose-return-walk',action='store_true',
                     help='return after the first longer walk to observe reactivation; requires --native-pose-long-walk')
+    ap.add_argument('--native-keep-active',action='store_true',
+                    help='arm the compiled twenty-second native active-policy experiment')
+    ap.add_argument('--native-manual-peer',action='store_true',
+                    help='open a keyboard controller for two bounded NPC previews; requires an activity-enabled build')
     ap.add_argument('--native-npc-figure',action='store_true',
                     help='use the scoped native NPC origin for the Link figure; requires --native-npc-peer-motion')
     ap.add_argument('--native-npc-visibility',action='store_true',
@@ -865,6 +889,11 @@ def main():
     ap.add_argument('--require-spawn-fall', action='store_true',
                     help='require gradual native descent from the owned origin and subsequent positional rest')
     args = ap.parse_args()
+    if args.native_manual_peer:
+        if args.scenario!='idle' or args.native_pose_relay or args.pose_echo or args.equipment_graph or args.input_script:
+            ap.error('--native-manual-peer requires idle with built-in title input and no pose relay')
+        args.native_npc_reconnect=True; args.native_keep_active=True
+        if args.seconds is None: args.seconds=120
     if args.native_npc_reconnect: args.native_npc_session=True
     if args.native_pose_relay and (not args.native_npc_session or args.scenario!='controls'):
         ap.error('--native-pose-relay requires --native-npc-session/reconnect and --scenario controls')
@@ -872,6 +901,9 @@ def main():
         ap.error('--native-pose-long-walk requires --native-pose-relay')
     if args.native_pose_return_walk and not args.native_pose_long_walk:
         ap.error('--native-pose-return-walk requires --native-pose-long-walk')
+    if args.native_keep_active and (not args.native_npc_reconnect or
+        (not args.native_manual_peer and not args.native_pose_long_walk) or args.native_pose_return_walk):
+        ap.error('--native-keep-active requires the long-walk reconnect test or --native-manual-peer, without a return walk')
     if args.native_npc_session:
         if args.without_figure or args.input_script or args.scenario not in ('idle','controls'):
             ap.error('--native-npc-session requires idle/controls with built-in input and figure asset')
@@ -943,6 +975,8 @@ def main():
     exe = output / 'game/totk-coop.exe'
     if hashlib.file_digest(exe.open('rb'), 'sha256').hexdigest() != info['executable_sha256']:
         raise SystemExit('The executable differs from the packaged build; repackage before diagnosing')
+    if args.native_keep_active and info.get('native_activity_wrapper') is not True:
+        ap.error('native activity requires rebuilding with --coop-native-activity')
     folder = output / 'diagnostics' / ('run-' + uuid.uuid4().hex[:10])
     profile = folder / 'profile'
     profile.mkdir(parents=True)
@@ -979,6 +1013,8 @@ def main():
                   'isolated-npc-velocity-v1\n' if args.native_npc_motion else 'isolated-npc-road-001-v1\n' if npc else
                   'isolated-physics-owned-v1\n' if args.native_owned_weapon else 'isolated-physics-probe-v1\n')
         (profile / 'coop-native-probe.txt').write_bytes(marker.encode('ascii'))
+    if args.native_keep_active:
+        (profile/'coop-native-activity.txt').write_bytes(b'isolated-npc-native-active-policy-v1\n')
     script = args.input_script.resolve() if args.input_script else folder / 'input.txt'
     if not args.input_script:
         script.write_text(diagnostic_script(args.timeout,args.scenario,args.native_pose_relay,args.native_pose_long_walk,args.native_pose_return_walk), encoding='utf-8')
@@ -988,6 +1024,8 @@ def main():
                TOTK_INPUT='none', TOTK_INPUT_SCRIPT=str(script),
                TOTK_FPS_LIMIT='30', TOTK_OPERATION_MODE='handheld',
                TOTK_OUTPUT_RES='1280x720', TOTK_WINDOW_SIZE='1280x720', TOTK_DLAA='0')
+    if args.native_manual_peer:
+        env.update(TOTK_INPUT='auto',TOTK_BACKGROUND_WINDOW='0')
     if args.shots is not None:
         env.update(TOTK_SHOTS=f'w0-{args.seconds}:{args.shots}', TOTK_SHOTS_DIR=str(folder / 'frames'))
     peer_command = None
@@ -1006,6 +1044,7 @@ def main():
         if args.pose_echo:
             peer_command.extend(['--pose-echo',str(args.pose_echo_offset)])
         if args.native_pose_relay: peer_command.append('--native-pose-relay')
+        if args.native_manual_peer: peer_command.append('--manual-control')
         env.update(TOTK_COOP_MODE='host', TOTK_COOP_IP='127.0.0.1', TOTK_COOP_PORT=str(port))
     # Explicit game assets from the verified build manifest; only the new profile is writable.
     command = [str(exe), '--exefs', info['exefs'], '--romfs', info['romfs'], '--profile', str(profile),
@@ -1213,9 +1252,24 @@ def main():
         report['equipment_graph']=gear_graph_summary(lines)
         report['acceptance_checks']['equipment_graph_ran']=report['equipment_graph']['search_completed']
     report['diagnostic_passed'] = all(report['acceptance_checks'].values())
+    if args.native_keep_active:
+        report['native_active_policy']=native_active_policy_summary(lines,report['native_session_reconnect'])
+        if not args.native_manual_peer:
+            report['acceptance_checks']['native_active_policy']=report['native_active_policy']['acceptance_passed']
+            report['diagnostic_passed']=all(report['acceptance_checks'].values())
+    if args.native_manual_peer:
+        report['manual_preview']=dict(launch_completed=result==0 and intact and not timed_out and
+            bool(peer_exit_codes) and all(code==0 for code in peer_exit_codes),
+            peer_exit_codes=peer_exit_codes,human_acceptance_verified=False,motion_limit_world_seconds=8,
+            sustained_control_verified=False)
+        report['diagnostic_passed']=None  # manual input is not the scripted displacement/lease-gap test
     (folder / 'report.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
-    print(json.dumps(report, indent=2))
-    raise SystemExit(0 if report['diagnostic_passed'] else 1)
+    if args.native_manual_peer:
+        print(f'Manual preview ended. Report: {folder / "report.json"}')
+        print('Human acceptance is pending. The native motion limit remains eight world seconds per attempt.')
+    else:
+        print(json.dumps(report, indent=2))
+    raise SystemExit(0 if (report['manual_preview']['launch_completed'] if args.native_manual_peer else report['diagnostic_passed']) else 1)
 
 
 if __name__ == '__main__':

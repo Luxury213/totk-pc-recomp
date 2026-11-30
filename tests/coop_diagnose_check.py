@@ -37,6 +37,20 @@ def resource_events(request=10, name='Weapon_Sword_Test'):
 
 
 class DiagnosticChecks(unittest.TestCase):
+    def test_active_policy_evidence_requires_both_matching_lifetimes_and_full_movement(self):
+        def event(a,t,o=1000000):
+            return f'coop native active policy: generation 3, actor id {a}, world us {t}, observed us {o}; original predicate zero to one, owned body rechecked, twenty-second limit'
+        reconnect=dict(acceptance_passed=True,
+            bindings=[dict(generation=3,actor_id=a,world_us=5000000) for a in (88,99)],
+            cleanups=[dict(generation=3,actor_id=a,world_us=24000000) for a in (88,99)])
+        lines=[event(88,6000000),event(99,9000000)]
+        self.assertTrue(diagnose.native_active_policy_summary(lines,reconnect)['acceptance_passed'])
+        for changed in (lines[:1],lines+[lines[0]],[lines[0],event(100,9000000)],
+                        [lines[0],event(99,21000001)],lines+['coop native active policy: malformed']):
+            self.assertFalse(diagnose.native_active_policy_summary(changed,reconnect)['acceptance_passed'])
+        reconnect['acceptance_passed']=False
+        self.assertFalse(diagnose.native_active_policy_summary(lines,reconnect)['acceptance_passed'])
+
     def test_native_activity_distinguishes_suspend_index_from_wake_mask(self):
         def event(t,kind,entry,arg,state,flags):
             return f'coop native npc activity: probe 0, generation 3, actor id 88, world us {t}, kind {kind}, entry main+{entry}, caller main+0x1234, reason {arg}, state {state}, flags {flags}; original native entry, request outcome unverified'

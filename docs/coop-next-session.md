@@ -1,33 +1,45 @@
 # Co-op handover and next character milestone
 
-## Next session: deliver manual companion control
+## Next session: sustain the existing manual companion control
 
-The [playable-prototype plan](coop-phase2.md) defines the current delivery order. It supersedes the older
-ordered work and priorities in the historical evidence below. The first playable multiplayer target is
-two humans walking/running together in one supported area; intermediate output must be manually testable.
+Deliveries 1 and 2 now have source implementations and a local launch path. Continue delivery 3 in
+[the playable-prototype plan](coop-phase2.md). The first playable multiplayer target remains two humans
+walking/running in one supported area. The manual preview is still limited to eight world seconds per attempt.
 
-1. Integrate the smaller successful native active-policy wrapper into authored source with explicit v143
-   build/copied-profile opt-in. Test its forwarding, identity, CPU/FP and lifetime/expiry guards.
-2. Wire a lightweight manually controlled ENet peer to the native companion path. Deliver a launch command
-   and independent steering/stopping in one game; retain local Link input/camera ownership.
-3. Replace fixed diagnostic timelines with verified session ownership and receive-lease renewal. Deliver
-   five minutes of continuous manual control with safe stopping/disconnect, then connect both original
-   Players across two PCs for the fifteen-minute exploration prototype.
+Current implementation:
 
-Do not merely remove eight-second/256-request or twenty-second limits. Establish their session/lifetime
-replacement with the native ownership checks intact. Shared combat, equipment and climbing follow this
-prototype. The intermittent visible NPC carrier remains deferred unless it blocks movement testing.
+- `runtime/coop_activity.c` wraps only the native active-policy predicate, executes the original and preserves
+  CPU/FP/guest state except for the scoped boolean result. `tools/build_game.py --coop-native-activity` is
+  v143-only; the runtime and game both receive the explicit build flag. Ordinary launches remain unarmed.
+- The packaged executable reports its real feature through `--probe-coop-activity`. The runner writes the exact
+  additional activity marker only in a new verified save copy. The native twenty-second guard is unchanged.
+- `tools/coop_manual_preview.py` opens two keyboard-controller attempts after copied-save loading. Enter
+  connects; WASD/arrows/Space feed existing ENet velocities. Focus loss clears held keys, disconnect revokes
+  input and the native eight-second/256-request movement budget remains. The local Link keeps normal input.
+- Source-built executable `f125ea4fdc5f7ccf07b045f7f7fb42c9922344e28255d3901ea0efe0803bb915` passed the
+  complete longer-walk test `run-14770fb3f4`, with two active-policy events and both native lifetimes accepted.
+- `run-930136547a` exercised the real manual windows, ENet and native bodies using messages to owned hidden
+  windows, with real user input disabled for that check. Both actors moved and passed consumer, figure,
+  visibility and retirement checks; both peers/game exited normally and source saves stayed unchanged.
+  Its `diagnostic_passed` is null: manual input does not satisfy the different scripted movement sequence.
+  Human hands-on review and sustained/two-PC control remain pending.
 
-Starting source: `20b738680e07111855b5a90018037bcd1a233ec4`, branch `feature/coop-native-npc-probe`.
-The ordinary restored executable includes read-only observation, not the successful wrapper. Private runs
-`run-994b511a03` and the smaller `run-e48bf733f9` passed complete bounded longer-walk gates. The latter wraps
-only `main+0x3476e4` from original caller `main+0x347478`; read [native research](coop-native-research.md).
-The private handover retains authored WIP source and an integration patch requiring review, not blind application.
-Do not promote the failed sleep-only/physical-pause interceptions. No persistent activity or human play passed yet.
+Next implementation:
 
-Session output: a source build with an integrated feature and, as the next delivery, a manual launch/control
-path. Tests verify that implementation. If blocked, record the exact failed operation and next code change;
-additional traces alone do not complete the delivery. No completion date is claimed before manual acceptance.
+1. Use the manual preview for a hands-on check; fix only concrete steering/focus/stop/body-presentation issues.
+2. Establish session-owned activity and movement renewal, keeping live body/metadata/world/worker/code checks
+   and receive-time freshness. Replace the fixed observation/motion budgets with that verified lifecycle;
+   do not merely remove the eight-second/256-request or twenty-second caps.
+3. Deliver five minutes of continuous manual control and safe stopping on silence/disconnect/world change.
+   Verify reconnect ownership or require a documented clean restart. Preserve the two retained request slots
+   until safe allocation/reuse is established.
+4. Connect both original local Players across two PCs, define same-area coordinate setup, and deliver the
+   fifteen-minute exploration prototype. Shared combat, inventory/story, equipment and climbing follow it.
+
+The intermittent visible NPC carrier is deferred unless it blocks movement testing. No extra diagnostics
+complete the next delivery by themselves. Reuse current build outputs and assets; no new extraction/install.
+Exact local launcher/seed paths and publication checkpoint remain in ignored `build/` notes. The original
+successful private wrapper and earlier failed routes remain historical evidence, not the implementation to run.
 
 ## Historical checkpoint: previous delivery priorities are superseded
 
@@ -359,7 +371,7 @@ provides a verified drop-in 1.4.3 Player clone, shared enemy authority or prolog
 
 ## Current implementation order
 
-Follow deliveries 1-4 in [the playable-prototype plan](coop-phase2.md#delivery-order). Earlier proposals to
+Continue delivery 3 in [the playable-prototype plan](coop-phase2.md#delivery-order), using the implemented manual preview. Earlier proposals to
 complete equipment, climbing or cooperative combat before the first exploration prototype are superseded.
 The historical research and source references above remain evidence, not a requirement to repeat finished work.
 
