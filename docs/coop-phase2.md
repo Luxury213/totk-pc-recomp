@@ -23,8 +23,12 @@ black-haired Link figure. The first prototype does not promise shared combat, in
   The window-to-ENet-to-native-body path was exercised in `run-930136547a` through messages sent only to
   owned hidden controller windows. Both actors moved and retired; source saves were unchanged. Actual
   hands-on user acceptance is pending, and manual reports do not claim the scripted sequence passed.
-- The preview retains eight world seconds/256 requests per actor, twenty seconds of activity protection and
-  two retained creation slots. Continuous five-minute control and two-PC gameplay are still unimplemented.
+- Delivery 3 now has sustained mode: `tools/coop_manual_preview.py --sustained` renews same-session input
+  and activity leases with finite call-rate and cleanup budgets. One candidate completed 300.005 world
+  seconds with late body movement and native retirement; the final build also passed an early-disconnect
+  cleanup check. See native research for the distinct executable hashes and results. Hands-on review is pending.
+- Short mode retains eight seconds/256 requests and two creation slots. Sustained mode retains the two-slot
+  ownership/storage boundary and a five-minute session ceiling. Two-PC gameplay is still unimplemented.
 - Each PC's world is independent. Shared enemies, items and progression require later authority work.
 
 Use [native research](coop-native-research.md) for evidence and [the handover](coop-next-session.md) to resume.
@@ -44,7 +48,7 @@ Delivery 2 is a manually testable technical preview using one full game and a li
 is the first playable multiplayer exploration prototype. A scripted peer or one-way visual echo cannot complete
 delivery 4. Match both directions; displaying a pose is insufficient if the companion body stops or drifts away.
 
-**Next session starts with delivery 3, using the existing manual preview.** Prefer a small executable feature
+**Next session verifies the sustained preview hands-on, then starts delivery 4.** Prefer a small executable feature
 and a user launch command as the session output. If one cannot be delivered, record the exact failed operation
 and the smallest code change needed next. Further investigation must resolve a blocker in these four deliveries.
 

@@ -189,9 +189,10 @@ void coop_guest_observe(const Cpu *cpu) {
     coop_net_publish(C.net, &adapter.sample);
     if (peer_probe) coop_net_snapshot(C.net, &peer);
     plat_mutex_unlock(&C_lock);
-    if (peer_probe && coop_native_probe_peer_offer(&peer, adapter.sample.generation, plat_now_ns())) {
+    int native_notice=peer_probe ? coop_native_probe_peer_offer(&peer,adapter.sample.generation,plat_now_ns()) : 0;
+    if (native_notice) {
         plat_mutex_lock(&C_lock);
-        coop_net_notice(C.net, "npc-velocity-ready-v1");
+        coop_net_notice(C.net,native_notice==2 ? "npc-control-finished-v1" : "npc-velocity-ready-v1");
         plat_mutex_unlock(&C_lock);
     }
     if (coop_native_probe_figure_enabled()) {

@@ -5,6 +5,8 @@
 #include "coop_native_probe.h"
 #include "coop_adapter.h"
 #include "coop_retirement.h"
+#include "coop_activity.h"
+#include "coop_control_lease.h"
 #include "host.h"
 #include "layout.h"
 #include "platform/platform.h"
@@ -14,6 +16,7 @@
 #include <string.h>
 
 static unsigned armed, attempted;
+static unsigned sustained_armed;
 static _Thread_local int inside;
 
 // Layouts adapted from the credited actor_spawn.c CreateArg and BlackboardInit. The pointer fields are
@@ -68,6 +71,7 @@ static void prepare_owned(ProbeCreateArg *arg,ProbeBlackboard *bb,const float or
 
 // Written only by the diagnostic runner after copying and verifying its isolated profile.
 void coop_native_probe_init(const char *profile, int timed_run, int mode) {
+    __atomic_store_n(&sustained_armed,0,__ATOMIC_RELEASE);
     if (!mode) return;
     char path[PLAT_PATH_MAX * 3];
     const char *marker = mode == COOP_NATIVE_PROBE_NPC_RECONNECT ? "isolated-npc-session-reconnect-v1\n" :
@@ -96,6 +100,14 @@ void coop_native_probe_init(const char *profile, int timed_run, int mode) {
     size_t n = fread(content, 1, sizeof content, f);
     fclose(f);
     if (n != strlen(marker) || memcmp(content, marker, n)) goto denied;
+    if (mode==COOP_NATIVE_PROBE_NPC_RECONNECT && coop_activity_compiled()) {
+        length=snprintf(path,sizeof path,"%s/coop-native-sustained.txt",profile);
+        if (length>0 && (size_t)length<sizeof path && (f=fopen(path,"rb"))) {
+            const char expected[]="isolated-npc-sustained-control-v1\n";
+            n=fread(content,1,sizeof content,f); fclose(f);
+            __atomic_store_n(&sustained_armed,n==sizeof expected-1 && !memcmp(content,expected,n),__ATOMIC_RELEASE);
+        }
+    }
     owned_name = mode >= COOP_NATIVE_PROBE_NPC ? "Npc_Road_001" : "Weapon_Sword_101";
     __atomic_store_n(&armed, (unsigned)mode, __ATOMIC_RELEASE);
     rt_log("coop native spawn probe: armed for %s in the isolated timed profile, arguments %s",
@@ -200,6 +212,41 @@ static struct {
     unsigned calls, consumer_calls, finished, stop_pending;
 } npc_motion;
 static unsigned npc_motion_busy;
+static CoopControlLease control_lease;
+// Identity fields are published once per retained creation slot; only the expiry is renewed atomically.
+static struct {
+    uint64_t actor,body;
+    uint32_t generation;
+    int64_t observed_us,until_us;
+    unsigned ready;
+} activity_lease[2];
+int coop_native_probe_sustained_enabled(void) { return __atomic_load_n(&sustained_armed,__ATOMIC_ACQUIRE)!=0; }
+int coop_native_probe_sustained_supported(void) { return rt_game_version==143 && coop_activity_compiled(); }
+int coop_native_probe_activity_lease(uint64_t actor,uint64_t body,uint32_t generation,int64_t observed,int64_t now) {
+    for (unsigned i=0;i<2;i++) if (__atomic_load_n(&activity_lease[i].ready,__ATOMIC_ACQUIRE) &&
+        activity_lease[i].actor==actor && activity_lease[i].body==body && activity_lease[i].generation==generation &&
+        activity_lease[i].observed_us==observed) {
+        int64_t until=__atomic_load_n(&activity_lease[i].until_us,__ATOMIC_ACQUIRE);
+        return now>=observed && now<=until;
+    }
+    // Bootstrap only until the first verified actor update publishes its own lease.
+    unsigned count=__atomic_load_n(&attempted,__ATOMIC_ACQUIRE);
+    return count && count<=2 && !__atomic_load_n(&activity_lease[count-1].ready,__ATOMIC_ACQUIRE) &&
+        now>=observed && now-observed<=5000000;
+}
+static void activity_publish_locked(uint64_t actor,uint64_t body,uint32_t generation,int64_t observed) {
+    unsigned count=__atomic_load_n(&attempted,__ATOMIC_RELAXED);
+    if (!count || count>2) return;
+    unsigned i=count-1;
+    if (!__atomic_load_n(&activity_lease[i].ready,__ATOMIC_RELAXED)) {
+        activity_lease[i].actor=actor; activity_lease[i].body=body;
+        activity_lease[i].generation=generation; activity_lease[i].observed_us=observed;
+        __atomic_store_n(&activity_lease[i].until_us,coop_control_activity_until(&control_lease),__ATOMIC_RELAXED);
+        __atomic_store_n(&activity_lease[i].ready,1,__ATOMIC_RELEASE);
+    } else if (activity_lease[i].actor==actor && activity_lease[i].body==body &&
+               activity_lease[i].generation==generation && activity_lease[i].observed_us==observed)
+        __atomic_store_n(&activity_lease[i].until_us,coop_control_activity_until(&control_lease),__ATOMIC_RELEASE);
+}
 static struct {
     uint64_t session, player, received_ns, sender_ns;
     uint32_t generation;
@@ -221,6 +268,7 @@ typedef struct {
     unsigned present,issued,revoked,cleaned;
 } NpcSession;
 static NpcSession npc_session,npc_next_session;
+static unsigned sustained_end_notified;
 static uint64_t npc_previous_session;
 
 static int session_mode(void) {
@@ -270,6 +318,8 @@ static unsigned cycle_start_locked(unsigned count,int previous) {
         count+1,(long long)frame_step_world_us(),count ? npc_retirement.actor_id : -1,previous);
     memset(&npc_motion,0,sizeof npc_motion); memset(&npc_peer,0,sizeof npc_peer);
     memset(&npc_visibility,0,sizeof npc_visibility); memset(&npc_retirement,0,sizeof npc_retirement);
+    memset(&control_lease,0,sizeof control_lease);
+    sustained_end_notified=0;
     cycle_actor_id=-1;
     __atomic_store_n(&attempted,count+1,__ATOMIC_RELEASE);
     return count+1;
@@ -377,6 +427,10 @@ int coop_native_probe_peer_offer(const CoopNetSnapshot *peer, uint32_t generatio
     if (session_mode())
         session_offer_locked(peer,generation,now);
     int notify = npc_peer_offer_locked(peer, generation, now);
+    if (coop_native_probe_sustained_enabled() && control_lease.stopped && !sustained_end_notified &&
+        peer->negotiated && peer->session==npc_session.session && peer->peer_player==npc_session.player) {
+        sustained_end_notified=1; notify=2;
+    }
     __atomic_store_n(&npc_motion_busy, 0, __ATOMIC_RELEASE);
     return notify;
 }
@@ -389,6 +443,14 @@ static const char *npc_peer_velocity(uint64_t now, float velocity[3]) {
     if (now < npc_peer.received_ns || now - npc_peer.received_ns > 200000000ull) return "expired";
     velocity[0] = npc_peer.horizontal[0]; velocity[2] = npc_peer.horizontal[1];
     return "fresh";
+}
+
+static void sustained_finish_locked(int64_t now,int producer) {
+    coop_control_stop(&control_lease,now);
+    coop_control_final_stop(&control_lease,now,producer);
+    npc_session.revoked=1; npc_peer.valid=0; npc_peer.revoked=1;
+    rt_log("coop sustained control stop: generation %u, world us %lld, start us %lld, calls %u, consumers %u; zero motion, bounded native cleanup grace",
+           npc_motion.generation,(long long)now,(long long)control_lease.start_us,npc_motion.calls,npc_motion.consumer_calls);
 }
 
 static int probe_code_matches(uint64_t entry, const uint8_t expected[32]) {
@@ -535,7 +597,9 @@ static void npc_visibility_update_locked(Cpu *c) {
 static void npc_probe_update_locked(Cpu *c) {
     unsigned mode = __atomic_load_n(&armed, __ATOMIC_ACQUIRE);
     int peer_mode = coop_native_probe_peer_enabled();
-    if (!c || inside || rt_game_version != 143 || npc_motion.finished ||
+    int sustained=coop_native_probe_sustained_enabled();
+    int cleaning=sustained && npc_motion.finished;
+    if (!c || inside || rt_game_version != 143 || npc_retirement.attempted || (npc_motion.finished && !sustained) ||
         (mode != COOP_NATIVE_PROBE_NPC_MOTION && mode != COOP_NATIVE_PROBE_NPC_CONSUMER_MOTION &&
          mode != COOP_NATIVE_PROBE_NPC_CYCLES && !peer_mode) ||
         !__atomic_load_n(&attempted, __ATOMIC_ACQUIRE)) return;
@@ -550,8 +614,12 @@ static void npc_probe_update_locked(Cpu *c) {
         rt_log("coop native npc velocity probe: aborted; target identity changed");
         return;
     }
+    // Hold zero horizontal motion until native retirement measures rest. This grace cannot renew control
+    // or extend the activity deadline, and retains its own reserved stop/rate budget.
+    if (cleaning && !coop_control_cleanup(&control_lease,now,1)) return;
     // Keep one call in reserve to stop the same live body if timing or the update budget is exceeded.
-    int stop_early = npc_motion.calls >= (peer_mode ? 255u : 95u) || (npc_motion.calls && now > npc_motion.last_us + 250000);
+    int stop_early = (!sustained && npc_motion.calls >= (peer_mode ? 255u : 95u)) ||
+        (npc_motion.calls && now > npc_motion.last_us + 250000);
     if (!probe_code_matches(MOD_MAIN_BASE + 0x567750ull, npc_velocity_hash) ||
         !probe_code_matches(MOD_MAIN_BASE + 0x2e27b0ull, npc_update_hash)) return;
     if ((mode==COOP_NATIVE_PROBE_NPC_CYCLES || mode==COOP_NATIVE_PROBE_NPC_RECONNECT) && !npc_motion.calls &&
@@ -583,8 +651,16 @@ static void npc_probe_update_locked(Cpu *c) {
     velocity[1] = previous[1]; velocity[2] = 0;
     const char *peer_reason = NULL;
     if (peer_mode) {
-        phase = stop_early || elapsed >= 8000000 ? 2 : 3;
         peer_reason = npc_peer_velocity(plat_now_ns(), velocity);
+        if (cleaning) phase=2;
+        else if (sustained) {
+            if (!npc_motion.calls) coop_control_begin(&control_lease,now);
+            int fresh=!strcmp(peer_reason,"fresh");
+            if (npc_session.revoked || npc_peer.revoked || stop_early) coop_control_stop(&control_lease,now);
+            int allowed=coop_control_produce(&control_lease,now,npc_peer.received_ns,fresh);
+            phase=allowed ? 3 : 2;
+            if (!allowed) sustained_finish_locked(now,1);
+        } else phase = stop_early || elapsed >= 8000000 ? 2 : 3;
         if (phase == 2) { velocity[0] = velocity[2] = 0; peer_reason = "finished"; }
     }
     Cpu saved = *c;
@@ -614,6 +690,13 @@ static void npc_probe_update_locked(Cpu *c) {
     memcpy(npc_motion.target_velocity, velocity, sizeof velocity);
     npc_motion.finished = phase == 2;
     if (peer_mode) npc_motion.stop_pending = npc_motion.finished;
+    if (sustained) {
+        activity_publish_locked(npc_motion.actor,body,generation,observed_us);
+        if (!npc_motion.finished && (npc_motion.calls==1 || npc_motion.calls%30==0))
+            rt_log("coop sustained control lease: generation %u, world us %lld, start us %lld, renewed us %lld, calls %u, consumers %u; same owned native body, receive freshness enforced",
+                   generation,(long long)now,(long long)control_lease.start_us,(long long)control_lease.renewed_us,
+                   npc_motion.calls,npc_motion.consumer_calls);
+    }
     if (stop_early) rt_log("coop native npc velocity probe: aborted; requested stop after update budget or continuity exceeded");
     if (peer_mode)
         rt_log("coop native npc peer velocity: step %u, reason %s, generation %u, world us %lld, velocity %.6f %.6f %.6f; leased native request, original CPU restored",
@@ -638,6 +721,9 @@ void coop_native_probe_npc_update(Cpu *c) {
     if (session_mode() && !npc_visibility.calls && !npc_visibility.hidden)
         retire=npc_motion.calls && frame_step_world_us()>=npc_motion.started_us+9000000;
     if (mode==COOP_NATIVE_PROBE_NPC_RECONNECT && !npc_session.revoked) retire=0;
+    if (coop_native_probe_sustained_enabled())
+        retire=npc_motion.finished && npc_session.revoked &&
+            (npc_visibility.done || !npc_visibility.calls) && !npc_visibility.hidden;
     if (mode==COOP_NATIVE_PROBE_NPC_CYCLES)
         retire=npc_motion.calls && frame_step_world_us()>=npc_motion.started_us+3000000;
     if (npc_motion.finished && retire) {
@@ -652,8 +738,9 @@ void coop_native_probe_npc_update(Cpu *c) {
 static void npc_probe_consume_locked(Cpu *c) {
     if (npc_retirement.attempted) return;
     int peer_mode = coop_native_probe_peer_enabled();
-    if (!npc_motion.calls || (npc_motion.finished && (!peer_mode || !npc_motion.stop_pending)) ||
-        npc_motion.consumer_calls >= (peer_mode ? 256u : 96u) ||
+    int sustained=coop_native_probe_sustained_enabled();
+    if (!npc_motion.calls || (npc_motion.finished && !sustained && (!peer_mode || !npc_motion.stop_pending)) ||
+        (!sustained && npc_motion.consumer_calls >= (peer_mode ? 256u : 96u)) ||
         c->x[30] != MOD_MAIN_BASE + 0x1824f8ull || c->x[1] != npc_motion.body) return;
     int64_t now = frame_step_world_us(), observed_us;
     if (now < npc_motion.last_us || (!peer_mode && now > npc_motion.last_us + 100000) || now <= npc_motion.last_consumer_us) return;
@@ -677,11 +764,18 @@ static void npc_probe_consume_locked(Cpu *c) {
         if (!read_guest(pending + 0x44, velocity, sizeof velocity)) return;
         for (unsigned i = 0; i < 3; i++) if (!isfinite(velocity[i]) || fabsf(velocity[i]) > 50) return;
         npc_peer_velocity(plat_now_ns(), velocity);
-        if (now > npc_motion.last_us + 100000 || now >= npc_motion.started_us + 8000000 || npc_motion.consumer_calls >= 255) {
+        if (sustained && npc_motion.finished && !coop_control_cleanup(&control_lease,now,0)) return;
+        int lease_stop=sustained && (npc_motion.finished || !coop_control_consume(&control_lease,now) || npc_session.revoked);
+        if (lease_stop || now > npc_motion.last_us + 100000 ||
+            (!sustained && (now >= npc_motion.started_us + 8000000 || npc_motion.consumer_calls >= 255))) {
             velocity[0] = velocity[2] = 0;
             // Duration alone leaves the actor-update hook its final stop/report opportunity. A missing
             // actor update or exhausted consumer budget terminates the experiment without rebinding.
-            if (now > npc_motion.last_us + 100000 || npc_motion.consumer_calls >= 255) {
+            if (lease_stop || now > npc_motion.last_us + 100000 || (!sustained && npc_motion.consumer_calls >= 255)) {
+                if (sustained) {
+                    if (!npc_motion.finished) sustained_finish_locked(now,0);
+                    activity_publish_locked(npc_motion.actor,body,generation,observed_us);
+                }
                 npc_motion.finished = 1;
                 rt_log("coop native npc peer consumer stop: reason %s, generation %u, world us %lld; requested zero horizontal velocity",
                        npc_motion.consumer_calls >= 255 ? "budget" : "actor-update-stale", generation, (long long)now);

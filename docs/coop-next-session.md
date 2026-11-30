@@ -1,45 +1,52 @@
 # Co-op handover and next character milestone
 
-## Next session: sustain the existing manual companion control
+## Next session: review sustained control and connect two actual games
 
-Deliveries 1 and 2 now have source implementations and a local launch path. Continue delivery 3 in
-[the playable-prototype plan](coop-phase2.md). The first playable multiplayer target remains two humans
-walking/running in one supported area. The manual preview is still limited to eight world seconds per attempt.
+Deliveries 1-3 have source implementations. Run the sustained keyboard preview and follow delivery 4 in
+[the playable plan](coop-phase2.md). The target remains two people, each controlling their original local Link
+on a separate PC, with a native remote representation in both directions. The lightweight controller alone
+cannot satisfy that multiplayer target.
 
-Current implementation:
+Current source:
 
-- `runtime/coop_activity.c` wraps only the native active-policy predicate, executes the original and preserves
-  CPU/FP/guest state except for the scoped boolean result. `tools/build_game.py --coop-native-activity` is
-  v143-only; the runtime and game both receive the explicit build flag. Ordinary launches remain unarmed.
-- The packaged executable reports its real feature through `--probe-coop-activity`. The runner writes the exact
-  additional activity marker only in a new verified save copy. The native twenty-second guard is unchanged.
-- `tools/coop_manual_preview.py` opens two keyboard-controller attempts after copied-save loading. Enter
-  connects; WASD/arrows/Space feed existing ENet velocities. Focus loss clears held keys, disconnect revokes
-  input and the native eight-second/256-request movement budget remains. The local Link keeps normal input.
-- Source-built executable `f125ea4fdc5f7ccf07b045f7f7fb42c9922344e28255d3901ea0efe0803bb915` passed the
-  complete longer-walk test `run-14770fb3f4`, with two active-policy events and both native lifetimes accepted.
-- `run-930136547a` exercised the real manual windows, ENet and native bodies using messages to owned hidden
-  windows, with real user input disabled for that check. Both actors moved and passed consumer, figure,
-  visibility and retirement checks; both peers/game exited normally and source saves stayed unchanged.
-  Its `diagnostic_passed` is null: manual input does not satisfy the different scripted movement sequence.
-  Human hands-on review and sustained/two-PC control remain pending.
+- `runtime/coop_control_lease.h` enforces a finite five-minute session, renewal only from newer received
+  samples, a one-second renewal deadline and per-world-second producer/consumer budgets with a reserved stop.
+  Existing 200 ms motion freshness, native phase/body/metadata/world/code checks and CPU/FP preservation remain.
+- `runtime/coop_native_probe.c` publishes immutable actor/body/generation/observation identities per retained
+  slot and atomically renews activity expiry. `coop_activity.c` checks that lease before/after the original
+  predicate in sustained mode. Cleanup holds zero horizontal motion for at most five seconds and uses the
+  verified retirement operation after measured rest; it cannot renew control or access an actor after retirement.
+- Sustained mode requires its own exact copied-profile marker, timed mode 12 and a genuinely supporting
+  executable, attested by `--probe-coop-activity` and the packaged `native_sustained_control` feature.
+- Launch with `tools/coop_manual_preview.py --seed-profile <offline profile> --sustained`, or generated
+  `start-sustained-preview.bat`. Enter connects; WASD/arrows steer; Space brakes; Escape disconnects.
+  Short mode is unchanged. Exact local seed/launcher paths remain in ignored build notes.
+
+Evidence:
+
+- `run-80d5b9eef4`, executable `61209f45e299704f560bc186e21f20642b6120c604b3a9e2658276e2dda54b70`,
+  completed 300.005423 world seconds of renewed control on actor 888/gen3, with late physical movement,
+  no observed native update gap, normal game/peer exits and unchanged source saves. Native retirement
+  completed about 1.2 seconds after stopping. The controller was driven through owned hidden window messages;
+  this is automated transport/native-path evidence, not human or two-PC acceptance.
+- The final executable `e3e0e0f8ad3e204c55838acff16afb142f002cf49a2d77ee00198bb5efe27f42` adds explicit
+  feature attestation and bounded zero-command holding during cleanup. `run-313ba95c02` exercised early
+  Escape/disconnect after 21.051707 world seconds and native cleanup about 1.28 seconds later. All process
+  exits were normal and source saves unchanged. The final executable was not rerun for a full five minutes.
 
 Next implementation:
 
-1. Use the manual preview for a hands-on check; fix only concrete steering/focus/stop/body-presentation issues.
-2. Establish session-owned activity and movement renewal, keeping live body/metadata/world/worker/code checks
-   and receive-time freshness. Replace the fixed observation/motion budgets with that verified lifecycle;
-   do not merely remove the eight-second/256-request or twenty-second caps.
-3. Deliver five minutes of continuous manual control and safe stopping on silence/disconnect/world change.
-   Verify reconnect ownership or require a documented clean restart. Preserve the two retained request slots
-   until safe allocation/reuse is established.
-4. Connect both original local Players across two PCs, define same-area coordinate setup, and deliver the
-   fifteen-minute exploration prototype. Shared combat, inventory/story, equipment and climbing follow it.
+1. Get hands-on feedback on sustained steering, focus-loss braking, figure/body alignment and stopping.
+2. Route both original Player captures to separately owned remote actors in two real games; reuse current
+   ENet, pose and native-command paths. Define the same-area origin/readiness setup and verify speed mapping
+   within the native movement contract. Do not clone Player input/camera/singletons or add teleport fallback.
+3. Provide host/client launch instructions and exercise reciprocal movement locally within memory limits,
+   then on two PCs over the VPN. Fifteen-minute exploration is the first playable multiplayer milestone.
 
-The intermittent visible NPC carrier is deferred unless it blocks movement testing. No extra diagnostics
-complete the next delivery by themselves. Reuse current build outputs and assets; no new extraction/install.
-Exact local launcher/seed paths and publication checkpoint remain in ignored `build/` notes. The original
-successful private wrapper and earlier failed routes remain historical evidence, not the implementation to run.
+The visible road-NPC carrier remains a known deferred issue; do not claim fixed appearance or complete
+capsule/model fit. Shared combat, equipment attachment, climbing, persistence and story follow the exploration
+prototype. Keep the full Phase 2 scene/reconnect/adverse-network/thirty-minute gates. Reuse existing build
+outputs and assets; do not repeat completed source/reference investigations or expand diagnostics without a blocker.
 
 ## Historical checkpoint: previous delivery priorities are superseded
 
@@ -371,7 +378,7 @@ provides a verified drop-in 1.4.3 Player clone, shared enemy authority or prolog
 
 ## Current implementation order
 
-Continue delivery 3 in [the playable-prototype plan](coop-phase2.md#delivery-order), using the implemented manual preview. Earlier proposals to
+Continue delivery 4 in [the playable-prototype plan](coop-phase2.md#delivery-order), using the implemented manual preview. Earlier proposals to
 complete equipment, climbing or cooperative combat before the first exploration prototype are superseded.
 The historical research and source references above remain evidence, not a requirement to repeat finished work.
 

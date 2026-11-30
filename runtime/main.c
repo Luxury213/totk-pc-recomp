@@ -738,6 +738,7 @@ int main(int argc, char **argv) {
     if (!strcmp(mode, "--selftest")) return selftest();
     if (!strcmp(mode, "--probe-coop-activity")) {
         printf("coop native activity build: %d\n",coop_activity_compiled());
+        printf("coop sustained control build: %d\n",coop_native_probe_sustained_supported());
         return 0;
     }
     if (!strcmp(mode, "--probe-loader")) return probe_loader();

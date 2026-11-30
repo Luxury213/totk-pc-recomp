@@ -65,6 +65,7 @@ def package(game, out):
     feature_env=dict(os.environ,PATH='C:/msys64/ucrt64/bin'+os.pathsep+os.environ.get('PATH',''))
     feature=subprocess.run([str(exe),'--probe-coop-activity'],capture_output=True,text=True,check=True,env=feature_env)
     match=re.search(r'^coop native activity build: ([01])$',feature.stdout,re.M)
+    sustained=re.search(r'^coop sustained control build: ([01])$',feature.stdout,re.M)
     if not match:
         raise SystemExit('The executable does not report its native activity build feature; rebuild first')
     # Replace the inode so an earlier hardlinked diagnostic executable remains immutable.
@@ -105,6 +106,7 @@ def package(game, out):
                             (ROOT / 'runtime/coop_wire.h').read_text(), re.M)[1])
     record = dict(marker=GENERATED_MARKER, game_version='1.4.3', protocol=protocol, native_gameplay_enabled=False,
                   executable_sha256=digest(folder / 'totk-coop.exe'),native_activity_wrapper=bool(int(match[1])),
+                  native_sustained_control=bool(sustained and int(sustained[1])),
                   exefs=str(game / 'exefs'), romfs=str(game / 'romfs'),
                   profiles=str(out / 'profiles'), status='Presence and native integration diagnostics only')
     (out / 'build-info.json').write_text(json.dumps(record, indent=2) + '\n', encoding='utf-8')
@@ -116,6 +118,10 @@ def package(game, out):
                f'"{sys.executable}" "{ROOT / "tools/coop_manual_preview.py"}" --build-dir "{out}" --prompt-seed',
                'pause','endlocal']
         (out/'start-manual-preview.bat').write_text('\r\n'.join(lines)+'\r\n',encoding='utf-8')
+        if record['native_sustained_control']:
+            sustained_lines=[line.replace('two attempts, at most 8 world seconds each','one session, up to five world minutes')
+                .replace('--prompt-seed','--prompt-seed --sustained') for line in lines]
+            (out/'start-sustained-preview.bat').write_text('\r\n'.join(sustained_lines)+'\r\n',encoding='utf-8')
     (out / 'README.txt').write_text(
         'Experimental co-op diagnostics, not a playable cooperative campaign.\n'
         'Use start-host.bat / start-client.bat on the private VPN, or start-bot.bat for the visual test.\n'

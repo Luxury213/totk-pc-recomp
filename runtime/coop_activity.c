@@ -79,8 +79,10 @@ static int policy_scope(uint64_t actor, uint64_t component, uint64_t *body_out,
         0xef,0x22,0xdd,0x35,0x35,0xfb,0x89,0xfd,0xaa,0x76,0x3b,0xc9,0x04,0x5c,0x0c,0x44,
         0xbc,0x9c,0xd8,0x8b,0x90,0xbb,0x61,0x46,0xc1,0x31,0xf9,0xff,0xc9,0x64,0xe5,0x54};
     if (!coop_adapter_npc_probe_body(actor,&body,&generation,&observed) || observed<=0 ||
-        now<observed || now-observed>20000000 ||
+        now<observed || (!coop_native_probe_sustained_enabled() && now-observed>20000000) ||
         !read_copy(actor+0x24,&state,4) || state!=4 || !read_copy(actor+0x28,&flags,4) || (flags&0x3f800u)) return 0;
+    if (coop_native_probe_sustained_enabled() &&
+        !coop_native_probe_activity_lease(actor,body,generation,observed,now)) return 0;
     components=pointer(actor+0x228);
     if (pointer(component+0x18)!=actor || pointer(component)!=MOD_MAIN_BASE+0x366c6c8ull ||
         pointer(components+0xf8)!=component ||
@@ -105,7 +107,9 @@ static void log_policy(uint64_t actor, uint64_t body, uint32_t generation, int64
         logged[slot].actor=actor; logged[slot].body=body;
         logged[slot].generation=generation; logged[slot].observed_us=observed;
         int32_t id=-1;
-        if (read_copy(actor+0x10,&id,4))
+        if (read_copy(actor+0x10,&id,4) && coop_native_probe_sustained_enabled())
+            rt_log("coop native sustained policy: generation %u, actor id %d, world us %lld; original predicate zero to one, current native activity lease checked",generation,id,(long long)frame_step_world_us());
+        else if (id!=-1)
             rt_log("coop native active policy: generation %u, actor id %d, world us %lld, observed us %lld; original predicate zero to one, owned body rechecked, twenty-second limit",
                    generation,id,(long long)frame_step_world_us(),(long long)observed);
     }

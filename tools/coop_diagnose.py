@@ -828,6 +828,47 @@ def native_active_policy_summary(lines,reconnect):
                 persistent_activity_verified=False,native_calls_added=False,physics_stores_added=False)
 
 
+def sustained_control_summary(lines):
+    leases=[];stops=[];malformed=0;commands={};feedback=[];command_generations=set()
+    for line in lines:
+        if 'coop sustained control lease:' in line:
+            m=re.search(r'lease: generation (\d+), world us (\d+), start us (\d+), renewed us (\d+), calls (\d+), consumers (\d+);',line)
+            if m: leases.append(dict(zip(('generation','world_us','start_us','renewed_us','calls','consumers'),map(int,m.groups()))))
+            else: malformed+=1
+        if 'coop sustained control stop:' in line:
+            m=re.search(r'stop: generation (\d+), world us (\d+), start us (\d+), calls (\d+), consumers (\d+);',line)
+            if m: stops.append(dict(zip(('generation','world_us','start_us','calls','consumers'),map(int,m.groups()))))
+            else: malformed+=1
+        if m:=re.search(r'npc peer velocity: step (\d+), reason \w+, generation (\d+), world us (\d+),',line):
+            step,g,t=map(int,m.groups())
+            if step in commands:malformed+=1
+            commands[step]=t;command_generations.add(g)
+        if m:=re.search(r'npc velocity feedback: step (\d+), .*body pos (-?\d+\.\d+) (-?\d+\.\d+) (-?\d+\.\d+);',line):
+            feedback.append((int(m[1]),float(m[2]),float(m[4])))
+    bindings=[tuple(map(int,m.groups())) for line in lines if (m:=re.search(
+        r'npc cycle binding: cycle 1, generation (\d+), actor id (\d+), world us (\d+);',line))]
+    valid=bool(not malformed and len(bindings)==len(stops)==1 and leases)
+    duration=0;late=[];cleanup=False
+    if valid:
+        generation,actor_id,_=bindings[0];stop=stops[0];start=stop['start_us'];duration=stop['world_us']-start
+        valid=(0<=duration<=300250000 and stop['generation']==generation and
+            all(e['generation']==generation and e['start_us']==start and start<=e['renewed_us']<=e['world_us'] and
+                e['world_us']-e['renewed_us']<1000000 and e['calls']<=12000 and e['consumers']<=12000 for e in leases) and
+            # Lease logs occur every thirty calls, not every second. Validate the complete native command
+            # timeline instead of assuming a fixed frame rate from those sparse progress messages.
+            command_generations=={generation} and list(commands)==list(range(1,len(commands)+1)) and
+            all(30000<=b-a<=250000 for a,b in zip(commands.values(),list(commands.values())[1:])) and
+            all(0<b['world_us']-a['world_us']<=7500000 and b['calls']>a['calls'] for a,b in zip(leases,leases[1:])))
+        late=[(x,z) for step,x,z in feedback if stop['world_us']-30000000<=commands.get(step,-1)<=stop['world_us']]
+        cleanup=any(f'coop native session retired: cycle 1,' in line and f'generation {generation}, actor id {actor_id},' in line for line in lines)
+    late_motion=bool(len(late)>=10 and max((math.hypot(x-late[0][0],z-late[0][1]) for x,z in late),default=0)>.4)
+    uninterrupted=native_update_summary(lines)['uninterrupted_observation']
+    return dict(lease_samples=len(leases),stops=stops,malformed_events=malformed,
+        duration_world_seconds=duration/1000000,late_body_motion_observed=late_motion,native_cleanup_observed=cleanup,
+        five_minute_path_verified=bool(valid and duration>=300000000 and late_motion and cleanup and uninterrupted),
+        human_acceptance_verified=False)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--build-dir', type=Path, default=ROOT / 'build/coop-v143')
@@ -835,7 +876,7 @@ def main():
     ap.add_argument('--seconds', type=float, help='world seconds after loading; defaults: idle 5, controls 15, reload 45, object 24')
     ap.add_argument('--scenario', choices=('idle', 'controls', 'reload', 'object'), default='idle',
                     help='observe loading, exercise local controls, verify player recreation, or follow a normally retired weapon')
-    ap.add_argument('--timeout', type=float, default=240, help='wall-clock ceiling, including loading')
+    ap.add_argument('--timeout', type=float, help='wall-clock ceiling including loading; default 240, or 600 for sustained control')
     ap.add_argument('--input-script', type=Path, help='override the diagnostic\'s repeating title-screen confirmation')
     ap.add_argument('--shots', type=float, help='capture a frame series at this interval in world seconds (at most 64 frames)')
     ap.add_argument('--probe-name', help='require this exact Weapon_ actor in the object scenario, excluding other sampled weapons')
@@ -878,6 +919,8 @@ def main():
                     help='arm the compiled twenty-second native active-policy experiment')
     ap.add_argument('--native-manual-peer',action='store_true',
                     help='open a keyboard controller for two bounded NPC previews; requires an activity-enabled build')
+    ap.add_argument('--sustained',action='store_true',
+                    help='one manual session with renewable input/native-call budgets, up to five world minutes')
     ap.add_argument('--native-npc-figure',action='store_true',
                     help='use the scoped native NPC origin for the Link figure; requires --native-npc-peer-motion')
     ap.add_argument('--native-npc-visibility',action='store_true',
@@ -889,11 +932,14 @@ def main():
     ap.add_argument('--require-spawn-fall', action='store_true',
                     help='require gradual native descent from the owned origin and subsequent positional rest')
     args = ap.parse_args()
+    if args.sustained and not args.native_manual_peer:
+        ap.error('--sustained requires the manual preview launcher or --native-manual-peer')
+    if args.timeout is None: args.timeout=600 if args.sustained else 240
     if args.native_manual_peer:
         if args.scenario!='idle' or args.native_pose_relay or args.pose_echo or args.equipment_graph or args.input_script:
             ap.error('--native-manual-peer requires idle with built-in title input and no pose relay')
         args.native_npc_reconnect=True; args.native_keep_active=True
-        if args.seconds is None: args.seconds=120
+        if args.seconds is None: args.seconds=330 if args.sustained else 120
     if args.native_npc_reconnect: args.native_npc_session=True
     if args.native_pose_relay and (not args.native_npc_session or args.scenario!='controls'):
         ap.error('--native-pose-relay requires --native-npc-session/reconnect and --scenario controls')
@@ -977,6 +1023,8 @@ def main():
         raise SystemExit('The executable differs from the packaged build; repackage before diagnosing')
     if args.native_keep_active and info.get('native_activity_wrapper') is not True:
         ap.error('native activity requires rebuilding with --coop-native-activity')
+    if args.sustained and info.get('native_sustained_control') is not True:
+        ap.error('this executable does not support sustained control; rebuild before launching')
     folder = output / 'diagnostics' / ('run-' + uuid.uuid4().hex[:10])
     profile = folder / 'profile'
     profile.mkdir(parents=True)
@@ -1015,6 +1063,8 @@ def main():
         (profile / 'coop-native-probe.txt').write_bytes(marker.encode('ascii'))
     if args.native_keep_active:
         (profile/'coop-native-activity.txt').write_bytes(b'isolated-npc-native-active-policy-v1\n')
+    if args.sustained:
+        (profile/'coop-native-sustained.txt').write_bytes(b'isolated-npc-sustained-control-v1\n')
     script = args.input_script.resolve() if args.input_script else folder / 'input.txt'
     if not args.input_script:
         script.write_text(diagnostic_script(args.timeout,args.scenario,args.native_pose_relay,args.native_pose_long_walk,args.native_pose_return_walk), encoding='utf-8')
@@ -1044,7 +1094,7 @@ def main():
         if args.pose_echo:
             peer_command.extend(['--pose-echo',str(args.pose_echo_offset)])
         if args.native_pose_relay: peer_command.append('--native-pose-relay')
-        if args.native_manual_peer: peer_command.append('--manual-control')
+        if args.native_manual_peer: peer_command.append('--manual-sustained' if args.sustained else '--manual-control')
         env.update(TOTK_COOP_MODE='host', TOTK_COOP_IP='127.0.0.1', TOTK_COOP_PORT=str(port))
     # Explicit game assets from the verified build manifest; only the new profile is writable.
     command = [str(exe), '--exefs', info['exefs'], '--romfs', info['romfs'], '--profile', str(profile),
@@ -1067,7 +1117,7 @@ def main():
                         chunk = tail + reader.read()
                         reconnect_ready=reconnect_ready or 'coop native session retired: cycle 1,' in chunk
                         start_first=not peer_processes and peer_start_ready(args.pose_echo or args.native_npc_session,chunk)
-                        start_second=(args.native_npc_reconnect and len(peer_processes)==1 and
+                        start_second=(args.native_npc_reconnect and not args.sustained and len(peer_processes)==1 and
                                       peer_processes[0].poll()==0 and reconnect_ready)
                         if start_first or start_second:
                             peer_processes.append(subprocess.Popen(peer_command, env=dict(env, PATH='C:/msys64/ucrt64/bin'+os.pathsep+env.get('PATH', '')),
@@ -1260,13 +1310,16 @@ def main():
     if args.native_manual_peer:
         report['manual_preview']=dict(launch_completed=result==0 and intact and not timed_out and
             bool(peer_exit_codes) and all(code==0 for code in peer_exit_codes),
-            peer_exit_codes=peer_exit_codes,human_acceptance_verified=False,motion_limit_world_seconds=8,
-            sustained_control_verified=False)
+            peer_exit_codes=peer_exit_codes,human_acceptance_verified=False,motion_limit_world_seconds=300 if args.sustained else 8,
+            sustained_control_requested=args.sustained)
         report['diagnostic_passed']=None  # manual input is not the scripted displacement/lease-gap test
+        if args.sustained:
+            report['sustained_control']=sustained_control_summary(lines)
+            report['sustained_control']['five_minute_path_verified'] &= report['manual_preview']['launch_completed']
     (folder / 'report.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     if args.native_manual_peer:
         print(f'Manual preview ended. Report: {folder / "report.json"}')
-        print('Human acceptance is pending. The native motion limit remains eight world seconds per attempt.')
+        print('Human acceptance is pending. Session limit: '+('five world minutes with renewable leases.' if args.sustained else 'eight world seconds per attempt.'))
     else:
         print(json.dumps(report, indent=2))
     raise SystemExit(0 if (report['manual_preview']['launch_completed'] if args.native_manual_peer else report['diagnostic_passed']) else 1)

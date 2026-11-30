@@ -1,5 +1,38 @@
 # Co-op native research notes
 
+## Renewed five-minute control (November 30, 2026)
+
+Sustained mode is implemented behind an additional exact copied-profile marker. It retains mode-12 ownership,
+metadata/world/body/native-code validation and original CPU/FP/vertical physics. `coop_control_lease.h` grants
+movement only within a fixed five-minute lifetime, renewed by strictly newer receive timestamps after existing
+sender ordering/freshness checks. A one-second renewal lapse ends control; the existing 200 ms motion lease
+brakes earlier. Producers/consumers retain separate per-world-second budgets with a reserved final stop.
+
+Activity authorization uses two immutable retained-slot identity records and atomically published expiry.
+The native policy wrapper checks the matching current lease instead of extending an observation-relative
+constant. Stopping cannot renew that lease: a five-second grace holds zero horizontal motion while the existing
+native retirement operation independently measures stationary rest. The command path performs no further guest reads after requesting retirement.
+The observer sends one diagnostic end notice so the controller can close; no gameplay transaction was added.
+
+`run-80d5b9eef4` completed 300.005423 world seconds of renewed control on actor 888/gen3. Its executable SHA-256
+was `61209f45e299704f560bc186e21f20642b6120c604b3a9e2658276e2dda54b70`. There were 290 sparse lease progress
+samples, 8,673 producer calls and 7,469 consumer corrections before its final stop. Physical movement remained
+observable in the last thirty seconds; no update gap was logged. Native cleanup completed at world 310.816239 s,
+about 1.2 seconds after stopping. All game/peer exits were normal and the source save stayed unchanged.
+The owned controller windows received scripted keyboard messages; no global/user input was injected.
+
+The final executable `e3e0e0f8ad3e204c55838acff16afb142f002cf49a2d77ee00198bb5efe27f42` adds genuine build
+feature attestation and bounded zero-command holding during cleanup. Its separate `run-313ba95c02` ended via
+Escape after 21.051707 world seconds, followed by native cleanup about 1.28 seconds later. Source saves and
+normal process exits were preserved. A full five-minute rerun on that final hash was not performed; the active
+renewal path is unchanged, with the added zero-holding logic restricted to the ended lease.
+
+The sustained report validates the complete producer timeline and late body movement. Sparse lease messages
+are emitted every thirty calls, so their spacing cannot assume thirty calls per second. Tests cover duplicate
+receipt nonrenewal, expiry/nonrevival, rate/window reserve, maximum duration, world changes, exact markers,
+CPU/FP restoration and activity-lease expiry before/after the original native predicate. Manual/human
+acceptance remains false in automated reports. Two-PC exploration and the carrier-visibility bug remain open.
+
 ## Integrated activity and manual preview (November 30, 2026)
 
 The smaller policy experiment is now authored runtime source in `runtime/coop_activity.c`

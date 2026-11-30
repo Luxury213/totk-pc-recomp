@@ -59,7 +59,8 @@ static int pose_echo(CoopNet *net, float offset) {
 int main(int argc, char **argv) {
     int echo=(argc==5 || argc==6) && !strcmp(argv[4],"--pose-echo");
     int relay=argc==5 && !strcmp(argv[4],"--native-pose-relay");
-    int manual=argc==5 && !strcmp(argv[4],"--manual-control");
+    int sustained=argc==5 && !strcmp(argv[4],"--manual-sustained");
+    int manual=argc==5 && (!strcmp(argv[4],"--manual-control") || sustained);
     if ((argc != 4 && !echo && !relay && !manual) || strlen(argv[2]) != 64) return 2;
     char *end;
     float offset=3;
@@ -81,7 +82,7 @@ int main(int argc, char **argv) {
     CoopNet *net=coop_net_create();
     if (!net) return 2;
     if (manual) {
-        int result=coop_manual_peer(net,&config);
+        int result=coop_manual_peer(net,&config,sustained);
         coop_net_destroy(net);
         return result;
     }

@@ -15,7 +15,7 @@ HARNESS=r'''
 int main(void) {
     (void)coop_manual_peer;
     CoopManualInput state={0}; float v[3];
-    HWND window=coop_manual_window(&state,0); assert(window);
+    HWND window=coop_manual_window(&state,0,0); assert(window);
     SendMessageA(window,WM_KEYDOWN,'D',0);
     coop_manual_velocity(&state,v); assert(!v[0] && !v[1] && !v[2]);
     SendMessageA(window,WM_KEYDOWN,VK_RETURN,0);

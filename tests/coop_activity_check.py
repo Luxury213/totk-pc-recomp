@@ -16,6 +16,7 @@ static unsigned char actor[0x230],component[0x220],table[0x100],body[0x160],othe
 static unsigned char code[0x428]={1},caller_code[8]={2};
 static unsigned char actor_after[sizeof actor],component_after[sizeof component],table_after[sizeof table];
 static int live=1,armed=1,mode=12,bad_hash,bad_read,post_change,calls,reads,logs;
+static int sustained,lease_valid=1;
 static uint64_t result;
 static uint32_t generation=3;
 static int64_t now=9000000,observed=1000000;
@@ -24,6 +25,11 @@ static RtConfig config={.seconds=48};
 const RtConfig *rt_config(void) { return &config; }
 int cfg_int(const char *name) { assert(!strcmp(name,"TOTK_COOP_NATIVE_PROBE")); return mode; }
 int coop_native_probe_figure_enabled(void) { return armed; }
+int coop_native_probe_sustained_enabled(void) { return sustained; }
+int coop_native_probe_activity_lease(uint64_t a,uint64_t b,uint32_t g,int64_t o,int64_t t) {
+    assert(a==(uintptr_t)actor && b==(uintptr_t)body && g==generation && o==observed && t==now);
+    return lease_valid;
+}
 int64_t frame_step_world_us(void) { return now; }
 static int range(uint64_t at,size_t n,const void *p,size_t size) {
     return n<=size && at>=(uintptr_t)p && at-(uintptr_t)p<=size-n;
@@ -69,6 +75,7 @@ void native_predicate(Cpu *c) {
     if (post_change==5) now=21000001;
     if (post_change==6) armed=0;
     if (post_change==7) put32(actor,0x24,5);
+    if (post_change==8) lease_valid=0;
     memcpy(actor_after,actor,sizeof actor); memcpy(component_after,component,sizeof component);
     memcpy(table_after,table,sizeof table); expected=*c;
     feclearexcept(FE_ALL_EXCEPT); fesetround(FE_UPWARD); feraiseexcept(FE_INEXACT);
@@ -81,6 +88,7 @@ static void reset(void) {
     put64(table,0xf8,(uintptr_t)component);
     live=armed=1; mode=12; bad_hash=bad_read=post_change=calls=reads=logs=0;
     result=0; generation=3; now=9000000; observed=1000000;
+    sustained=0;lease_valid=1;
     memset(&entered,0x57,sizeof entered); entered.x[0]=(uintptr_t)component; entered.x[30]=MOD_MAIN_BASE+0x347478ull;
 }
 static void check(int override) {
@@ -113,6 +121,9 @@ int main(int argc,char **argv) {
     reset(); now=observed-1; check(0);
     reset(); now=observed+20000000; check(1);
     reset(); now=observed+20000001; check(0);
+    reset(); sustained=1; now=observed+30000000; check(1);
+    reset(); sustained=1; lease_valid=0; now=observed+30000000; check(0);
+    reset(); sustained=1; post_change=8; check(0);
     reset(); put32(actor,0x24,5); check(0);
     reset(); put32(actor,0x28,1u<<17); check(0);
     reset(); put32(actor,0x28,1u<<11); check(0);

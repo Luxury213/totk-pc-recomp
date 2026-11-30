@@ -79,21 +79,23 @@ publish or send the build folder to another participant: the executable contains
 
 ## Manual native companion preview
 
-This is a keyboard-controlled technical preview in one game instance. It retains two creation slots,
-eight world seconds of motion per attempt and the twenty-world-second activity guard. Sustained movement
-and human/two-PC acceptance remain pending. It does not implement the full exploration prototype yet.
+This is a keyboard-controlled technical preview in one game instance. The short mode retains two
+creation slots and eight world seconds per attempt. The sustained mode permits one session of up to five
+world minutes using renewable input/activity leases and per-second native-call budgets. Human hands-on
+and two-PC acceptance remain pending; the complete exploration prototype is still in development.
 
 Build the authored 1.4.3 activity wrapper explicitly:
 
 ```powershell
 .venv/Scripts/python.exe tools/build_coop.py --game-dir "<installed game directory>" --coop-native-activity --jobs 4
-.venv/Scripts/python.exe tools/coop_manual_preview.py --seed-profile "<offline profile with save directory>"
+.venv/Scripts/python.exe tools/coop_manual_preview.py --seed-profile "<offline profile with save directory>" --sustained
 ```
 
-The build also writes `build/coop-v143/start-manual-preview.bat`, which asks for the offline profile in Python.
+The build writes `build/coop-v143/start-sustained-preview.bat` for the long session and
+`start-manual-preview.bat` for the short mode. Both ask for the offline profile in Python.
 The executable's `--probe-coop-activity` result is recorded in its manifest; an ordinary build cannot silently
 arm this path. The runner verifies the packaged hash, copies the offline save and creates exact native-probe
-and activity markers only in the new profile. It refuses to run alongside another full game instance.
+and activity/sustained markers only in the new profile. It refuses to run alongside another full game instance.
 
 1. Wait for the copied save to load and the small controller window to appear.
 2. Press Enter in that window to connect and create the companion. Wait for its title to show the active preview.
@@ -101,14 +103,17 @@ and activity markers only in the new profile. It refuses to run alongside anothe
    moving focus away stops input. These keys belong to the controller window, without a global keyboard hook.
 4. The original Link keeps the game's normal input/camera; keyboard input applies only to its focused window.
    The preview does not assign a second gamepad. The runner scripts title loading only, without moving Link.
-5. Native motion stops at its existing eight-world-second cap. The peer disconnects after nine wall seconds
-   from readiness or on Escape/close. Native rest/cleanup must complete before the second attempt can appear.
-6. A fresh controller window offers the second attempt. Restart the launcher for a new two-attempt session.
-   The game exits after 120 world seconds by default; use `--seconds`/`--timeout` for loading headroom.
+5. In sustained mode, press Escape or close the controller to end the session. The native actor is stopped
+   and retired after measured rest. One session has a five-world-minute ceiling; restart for another session.
+6. Omitting `--sustained` keeps the two eight-second attempts. Native rest/cleanup precedes the second attempt.
+   Sustained mode defaults to 330 world seconds for the game and a 600-second loading/execution timeout;
+   connect promptly after loading to leave room for the full five-minute control period.
 
 The controller publishes through the existing ENet worker and 200 ms receive lease. It cannot write guest
-memory or select guest pointers. The native request path retains its body/world/worker/code guards, finite
-call budget and original vertical physics. Focus loss publishes zero velocity; silence expires the lease.
+memory or select guest pointers. The native request path retains its body/world/worker/code guards and original vertical physics.
+Sustained movement renews only from a newer locally received sample. A one-second renewal lapse terminates
+control; a five-second bounded zero-velocity cleanup grace permits native rest/removal. Each producer and
+consumer has a world-time budget of at most forty calls per second, including its reserved final stop. Focus loss publishes zero velocity; silence expires the lease.
 The prepared Link figure uses its existing animation fallback; the road-NPC carrier can still appear during
 creation/visibility restoration. That visual issue is deferred. Manual reports require human review and do
 not claim the scripted displacement/lease-gap checks passed.

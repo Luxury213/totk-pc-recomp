@@ -12,6 +12,7 @@ HARNESS = r'''
 #include <stdlib.h>
 #include "coop_native_probe.c"
 const int rt_game_version = 143;
+int coop_activity_compiled(void) { return 1; }
 static unsigned char arg[0x98], prologue[28];
 static uint64_t manager, name_pointer, watcher;
 static char name[32] = "Weapon_Sword_101";
@@ -612,7 +613,62 @@ int main(int argc, char **argv) {
     join.negotiated=1; join.session=103; join.state_received_ns=++host_ns; join.remote.time_ns++;
     coop_native_probe_peer_offer(&join,3,host_ns);
     c.x[0]=0x2abc0; original=c; coop_native_probe_npc_update(&c); assert(calls==2); // no third retained slot
-    puts("native probes: scoped creation/velocity/visibility/retirement guards, bounded requests and CPU/FP restoration passed");
+    // Sustained commands renew only with fresh input and retain a per-second native-call budget.
+    f=fopen(path,"wb");assert(f);fputs("isolated-npc-session-reconnect-v1\n",f);fclose(f);
+    char sustained_path[4096];snprintf(sustained_path,sizeof sustained_path,"%s/coop-native-sustained.txt",argv[1]);
+    f=fopen(sustained_path,"wb");assert(f);fputs("isolated-npc-sustained-control-v1\r\n",f);fclose(f);
+    coop_native_probe_init(argv[1],1,12);assert(!coop_native_probe_sustained_enabled());
+    f=fopen(sustained_path,"wb");assert(f);fputs("isolated-npc-sustained-control-v1\n",f);fclose(f);
+    coop_native_probe_init(argv[1],1,12);assert(coop_native_probe_sustained_enabled());
+    coop_native_probe_init(argv[1],0,12);assert(!coop_native_probe_sustained_enabled());
+    reset(&c); armed=12; sustained_armed=1; attempted=1;
+    memset(&npc_motion,0,sizeof npc_motion); memset(&npc_visibility,0,sizeof npc_visibility);
+    memset(&npc_retirement,0,sizeof npc_retirement); memset(&control_lease,0,sizeof control_lease);
+    memset(activity_lease,0,sizeof activity_lease);
+    npc_session=(NpcSession){.issued=1,.local_generation=3,.remote_generation=1,.session=11,.player=22};
+    npc_peer=(typeof(npc_peer)){.bound=1,.valid=1,.generation=1,.session=11,.player=22,.horizontal={2,0}};
+    target_valid=1; target_generation=3; world_us=10000000; c.x[0]=0x1abc0; original=c;
+    float down[3]={0,-.5f,0}; memcpy(npc_body+0xf8,down,12); expected_vertical=-.5f;
+    uint32_t request_ready=0x80;memcpy(npc_request+0xd4,&request_ready,4);
+    for (int i=0;i<1100;i++) {
+        host_ns+=33334000; npc_peer.received_ns=host_ns;
+        coop_native_probe_npc_update(&c); assert(!npc_motion.finished && requested_velocity[0]==2);
+        assert(!memcmp(&c,&original,sizeof c));
+        Cpu consume=c;consume.x[0]=(uintptr_t)npc_request;consume.x[1]=(uintptr_t)npc_body;
+        consume.x[30]=MOD_MAIN_BASE+0x1824f8;Cpu saved_consume=consume;
+        coop_native_probe_npc_consume(&consume);assert(!memcmp(&consume,&saved_consume,sizeof consume));
+        world_us+=33334;
+    }
+    assert(npc_motion.calls>1000 && npc_motion.consumer_calls>1000 &&
+        coop_native_probe_activity_lease(0x1abc0,(uintptr_t)npc_body,3,8000000,world_us));
+    int before_epoch=velocity_calls;target_generation=4;
+    coop_native_probe_npc_update(&c); assert(velocity_calls==before_epoch);target_generation=3;
+    for(int i=0;i<40 && !npc_motion.finished;i++) {
+        host_ns+=33334000;world_us+=33334;coop_native_probe_npc_update(&c);
+    }
+    assert(npc_motion.finished && npc_session.revoked && requested_velocity[0]==0);
+    assert(coop_native_probe_activity_lease(0x1abc0,(uintptr_t)npc_body,3,8000000,world_us));
+    assert(!coop_native_probe_activity_lease(0x1abc0,(uintptr_t)npc_body,3,8000000,control_lease.stop_us+5000001));
+    // Refreshing input after expiry cannot revive the retired control lease.
+    npc_peer.received_ns=host_ns+1;before_epoch=velocity_calls;
+    world_us=control_lease.stop_us+COOP_CONTROL_GRACE_US+1;
+    coop_native_probe_npc_update(&c);assert(velocity_calls==before_epoch);
+    CoopControlLease lease;
+    coop_control_begin(&lease,1000000);
+    for (unsigned i=0;i<39;i++) assert(coop_control_produce(&lease,1000000+i,i+1,1));
+    assert(!coop_control_produce(&lease,1000039,1000,1));
+    assert(coop_control_cleanup(&lease,1000040,1)); // reserved final stop
+    assert(!coop_control_cleanup(&lease,1000041,1));
+    coop_control_begin(&lease,1000000);
+    assert(coop_control_produce(&lease,1000000,10,1));
+    for(int64_t time=1033334;time<2000000;time+=33334)
+        assert(coop_control_produce(&lease,time,10,1));
+    assert(!coop_control_produce(&lease,2000000,11,1)); // duplicate receipt never renewed; expiry is final
+    coop_control_begin(&lease,1000000);
+    for(int64_t time=1000000;time<301000000;time+=33334)
+        assert(coop_control_produce(&lease,time,(uint64_t)time,1));
+    assert(!coop_control_produce(&lease,301000000,301000000,1));
+    puts("native probes: native guards, CPU/FP restoration, fresh sustained renewal, rate/expiry and epoch rejection passed");
     return 0;
 }
 '''

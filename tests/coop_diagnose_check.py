@@ -37,6 +37,26 @@ def resource_events(request=10, name='Weapon_Sword_Test'):
 
 
 class DiagnosticChecks(unittest.TestCase):
+    def test_sustained_control_requires_late_motion_full_duration_and_cleanup(self):
+        lines=['coop native npc cycle binding: cycle 1, generation 3, actor id 88, world us 1000000;']
+        for i in range(301):
+            t=1000000+i*1000000
+            if i<300:
+                lines.append(f'coop sustained control lease: generation 3, world us {t}, start us 1000000, renewed us {t}, calls {i*30+1}, consumers {i*30};')
+            for j in range(30):
+                step=i*30+j+1
+                lines.append(f'coop native npc peer velocity: step {step}, reason fresh, generation 3, world us {t+j*33333},')
+                lines.append(f'coop native npc velocity feedback: step {step}, body pos {step%2}.000000 0.000000 0.000000;')
+        lines+=['coop sustained control stop: generation 3, world us 301000000, start us 1000000, calls 9000, consumers 8999;',
+                'coop native session retired: cycle 1, session 11, generation 3, actor id 88, world us 303000000;']
+        result=diagnose.sustained_control_summary(lines)
+        self.assertTrue(result['five_minute_path_verified']);self.assertFalse(result['human_acceptance_verified'])
+        self.assertFalse(diagnose.sustained_control_summary(lines[:-1])['five_minute_path_verified'])
+        changed=[s.replace('world us 301000000, start us','world us 300000000, start us') for s in lines]
+        self.assertFalse(diagnose.sustained_control_summary(changed)['five_minute_path_verified'])
+        changed=[s.replace('generation 3','generation 4') if 'lease:' in s else s for s in lines]
+        self.assertFalse(diagnose.sustained_control_summary(changed)['five_minute_path_verified'])
+
     def test_active_policy_evidence_requires_both_matching_lifetimes_and_full_movement(self):
         def event(a,t,o=1000000):
             return f'coop native active policy: generation 3, actor id {a}, world us {t}, observed us {o}; original predicate zero to one, owned body rechecked, twenty-second limit'

@@ -14,6 +14,6 @@ if __name__=='__main__':
         if not seed: raise SystemExit('An offline profile is required.')
         sys.argv.extend(['--seed-profile',seed])
     print('Loading a copied save. Press Enter in the controller window when ready, then use WASD/arrows.',flush=True)
-    print('Two bounded attempts; sustained movement and two-PC gameplay are not enabled in this preview.',flush=True)
+    print('One session up to five world minutes.' if '--sustained' in sys.argv else 'Two bounded eight-second attempts.',flush=True)
     sys.argv.extend(['--native-manual-peer'])
     coop_diagnose.main()
