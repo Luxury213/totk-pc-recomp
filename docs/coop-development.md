@@ -101,8 +101,10 @@ and activity/sustained markers only in the new profile. It refuses to run alongs
 2. Click **Connect** in the separate **Co-op controller** window to connect and create the companion. Enter
    also works while that window or its button has keyboard focus. Enter in the game controls the original Link.
    The panel stays above the game and shows Connecting, Preparing companion and Ready; creation takes time.
-3. Use WASD or arrows to steer the native companion on the world X/Z axes. Space brakes; releasing the keys or
-   moving focus away stops input. These keys belong to the controller window, without a global keyboard hook.
+3. Hold one of the visible Up / Left / Down / Right buttons with the mouse to steer; release to stop.
+   The Movement sent line shows the actual requested direction or stopped. Mouse release, capture loss and
+   changing focus cancel held mouse movement. WASD/arrows remain optional while the panel is focused;
+   Space brakes. The directions stay fixed as the game camera turns. No global keyboard hook is used.
 4. The original Link keeps the game's normal input/camera; keyboard input applies only to its focused window.
    The preview does not assign a second gamepad. The runner scripts title loading only, without moving Link.
 5. In sustained mode, press Escape or close the controller to end the session. The native actor is stopped

@@ -20,7 +20,8 @@ black-haired Link figure. The first prototype does not promise shared combat, in
   passed every requested motion, pose, lifecycle, continuity and active-policy gate on both actors.
 - Delivery 2 has a runnable keyboard preview: `tools/coop_manual_preview.py` and the generated
   `start-manual-preview.bat`. Click Connect in its separate controller window; Enter there also connects.
-  WASD/arrows steer and Space brakes. Focus loss stops input; the game retains its own keyboard controls.
+  Hold a visible direction button with the mouse to steer, or use WASD/arrows. Releasing stops movement.
+  The Movement sent indicator exposes the actual request; the game retains its own keyboard controls.
   The window-to-ENet-to-native-body path was exercised in `run-930136547a` through messages sent only to
   owned hidden controller windows. Both actors moved and retired; source saves were unchanged. Actual
   hands-on user acceptance is pending, and manual reports do not claim the scripted sequence passed.

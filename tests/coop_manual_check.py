@@ -22,6 +22,7 @@ int main(void) {
     HWND window=coop_manual_window(&state,0,0); assert(window);
     HWND button=GetDlgItem(window,COOP_MANUAL_CONNECT);assert(button && IsWindowEnabled(button));
     HWND status=GetDlgItem(window,COOP_MANUAL_STATUS);assert(status);
+    HWND up=GetDlgItem(window,COOP_MANUAL_UP);assert(up && !IsWindowEnabled(up));
     assert(GetWindowLongPtrA(window,GWL_EXSTYLE)&WS_EX_TOPMOST);
     RECT client,button_rect,status_rect;GetClientRect(window,&client);
     GetWindowRect(button,&button_rect);MapWindowPoints(NULL,window,(POINT *)&button_rect,2);
@@ -32,6 +33,7 @@ int main(void) {
     // Exercise the real message-pump path with the child control as the keyboard target.
     PostMessageA(button,WM_KEYDOWN,VK_RETURN,0);pump(window);
     assert(state.started && !IsWindowEnabled(button));
+    assert(IsWindowEnabled(up));
     char label[80];GetWindowTextA(status,label,sizeof label);assert(!strcmp(label,"Connecting..."));
     coop_manual_velocity(&state,v);assert(!v[0] && !v[2]); // connecting clears keys held before activation
     PostMessageA(window,WM_KEYDOWN,'D',0);pump(window);
@@ -53,16 +55,33 @@ int main(void) {
     SendMessageA(window,WM_KEYDOWN,'D',0);
     SendMessageA(window,WM_ACTIVATE,WA_INACTIVE,0);
     coop_manual_velocity(&state,v);assert(!v[0] && !v[2]);
+    // Holding a real child arrow creates motion without any keyboard focus or global input polling.
+    SendMessageA(up,WM_LBUTTONDOWN,MK_LBUTTON,0);
+    coop_manual_velocity(&state,v);assert(!v[0] && v[2]==-2);
+    coop_manual_show_movement(window,v);
+    GetDlgItemTextA(window,COOP_MANUAL_MOVEMENT,label,sizeof label);assert(!strcmp(label,"Movement sent: up"));
+    SendMessageA(up,WM_LBUTTONUP,0,0);
+    coop_manual_velocity(&state,v);assert(!v[0] && !v[2]);
+    SendMessageA(up,WM_LBUTTONDOWN,MK_LBUTTON,0);
+    SendMessageA(up,WM_CANCELMODE,0,0);
+    coop_manual_velocity(&state,v);assert(!v[0] && !v[2]);
+    SendMessageA(up,WM_LBUTTONDOWN,MK_LBUTTON,0);
+    SendMessageA(up,WM_CAPTURECHANGED,0,0);
+    coop_manual_velocity(&state,v);assert(!v[0] && !v[2]);
+    SendMessageA(up,WM_LBUTTONDOWN,MK_LBUTTON,0);
+    SendMessageA(window,WM_ACTIVATE,WA_INACTIVE,0);
+    coop_manual_velocity(&state,v);assert(!v[0] && !v[2]);
     SendMessageA(window,WM_KEYDOWN,VK_ESCAPE,0);
     SendMessageA(window,WM_KEYDOWN,'D',0);
     coop_manual_velocity(&state,v); assert(state.closed && !v[0] && !v[2]);
     DestroyWindow(window);
     memset(&state,0,sizeof state);window=coop_manual_window(&state,0,1);assert(window);
     button=GetDlgItem(window,COOP_MANUAL_CONNECT);
+    SetActiveWindow(window); // Give the simulated BM_CLICK a normally activated containing window.
     SendMessageA(button,BM_CLICK,0,0);assert(state.started && !IsWindowEnabled(button));
     SendMessageA(button,BM_CLICK,0,0);assert(state.started && !state.closed);
     DestroyWindow(window);
-    puts("manual controller: child-target Enter, Connect button, queued movement, focus-loss brake and disconnect passed");
+    puts("manual controller: queued keys, held mouse arrows, release/capture-loss stop, input display and disconnect passed");
     return 0;
 }
 '''

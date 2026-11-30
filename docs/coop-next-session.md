@@ -2,6 +2,12 @@
 
 ## Next session: review sustained control and connect two actual games
 
+Latest hands-on retry reached Ready but sent zero horizontal velocity in all 2,720 recorded commands
+(`run-da41fd31c4`). The user did not understand how to steer. Do not count that as manual movement acceptance.
+The helper now has hold-to-move mouse direction buttons and a Movement sent indicator; keyboard control
+remains optional. Releasing the mouse, losing capture/focus or disconnecting cancels movement. Ask the user
+to use these visible controls before treating the manual-control handoff as accepted.
+
 Latest user feedback: Enter was pressed in the game window, so the manual connection was never requested.
 The helper now has an explicit Connect button in a separate panel above the game, own-window/child keyboard
 routing and visible Connecting / Preparing companion / Ready states. The original Link keeps its normal keys.

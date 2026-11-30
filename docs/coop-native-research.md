@@ -1,5 +1,25 @@
 # Co-op native research notes
 
+## Mouse steering and visible movement feedback (November 30, 2026)
+
+The user's next hands-on attempt, `run-da41fd31c4`, connected and reached native readiness but all 2,720
+recorded horizontal commands were zero. The user reported not understanding how to move the companion.
+That attempt is not manual movement acceptance. It identifies an input/usability gap rather than proof of
+rejected nonzero native requests.
+
+The controller now offers four hold-to-move mouse buttons plus a Movement sent indicator. Keyboard input
+remains optional. Button release, capture cancellation/loss, focus loss and disconnect clear held movement;
+no global input polling was introduced. The existing diagonal speed bound and native receive lease remain.
+Only movement-button capture is cancelled on focus changes, preserving the Connect button's normal click.
+The window tests caught that capture interaction during implementation and retain the Connect regression.
+
+`run-a440bd7575` exercised the real mouse-button handlers through owned hidden windows. Its 672 native
+command records include 548 nonzero requests, with the indicator reporting right/left/down/up for the
+corresponding held buttons. Body movement was observed and native cleanup completed on actor 888/gen3,
+about 1.27 seconds after the scripted disconnect. Control lasted 22.648314 world seconds; game/peer exits
+were normal and source saves stayed unchanged. This is automated mouse-path evidence; hands-on review is
+still pending. The engine executable and its five-minute lifecycle were unchanged.
+
 ## Manual connection usability follow-up (November 30, 2026)
 
 The user reported that Enter did nothing and clarified it was pressed in the game window. Its normal input
