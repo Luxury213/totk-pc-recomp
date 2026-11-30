@@ -1,5 +1,19 @@
 # Co-op native research notes
 
+## User confirmation and session close (November 30, 2026)
+
+After the mouse direction buttons were added, the user explicitly confirmed that the companion preview
+works and asked to stop development and document the session. Basic manual steering is now user-confirmed.
+The duration and other behaviors were not reported; this confirmation does not establish a five-minute
+human session, clean peer retirement, two-PC control or cooperative combat/campaign acceptance.
+
+The latest available user run `run-95ffc30244` records 349 native commands with 56 nonzero horizontal
+requests, a normal game exit and unchanged source saves. Its peer exit is 1 and its automatic launch/cleanup
+checks remain false. The report is retained unchanged, with this narrower human confirmation recorded
+separately. Earlier `run-b1d469843c` and `run-e5c653a4db` were incomplete/canceled attempts, not accepted tests.
+The prior automated five-minute and disconnect evidence remains separate. Resume with the reciprocal
+original-Player-to-owned-actor path in two actual games; do not repeat the resolved basic UI handoff.
+
 ## Mouse steering and visible movement feedback (November 30, 2026)
 
 The user's next hands-on attempt, `run-da41fd31c4`, connected and reached native readiness but all 2,720

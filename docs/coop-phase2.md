@@ -18,17 +18,19 @@ black-haired Link figure. The first prototype does not promise shared combat, in
 - Delivery 1 is integrated: `--coop-native-activity` builds the native active-policy wrapper from authored source.
   `--native-keep-active` arms it only in a fresh copied-profile test. The longer-walk run `run-14770fb3f4`
   passed every requested motion, pose, lifecycle, continuity and active-policy gate on both actors.
-- Delivery 2 has a runnable keyboard preview: `tools/coop_manual_preview.py` and the generated
+- Delivery 2 has a runnable manual preview: `tools/coop_manual_preview.py` and the generated
   `start-manual-preview.bat`. Click Connect in its separate controller window; Enter there also connects.
   Hold a visible direction button with the mouse to steer, or use WASD/arrows. Releasing stops movement.
   The Movement sent indicator exposes the actual request; the game retains its own keyboard controls.
   The window-to-ENet-to-native-body path was exercised in `run-930136547a` through messages sent only to
-  owned hidden controller windows. Both actors moved and retired; source saves were unchanged. Actual
-  hands-on user acceptance is pending, and manual reports do not claim the scripted sequence passed.
+  owned hidden controller windows. Both actors moved and retired; source saves were unchanged. The user
+  confirmed manual movement works after the mouse-control update on November 30. That accepts basic steering
+  in one game; manual reports still do not claim the different scripted sequence passed.
 - Delivery 3 now has sustained mode: `tools/coop_manual_preview.py --sustained` renews same-session input
   and activity leases with finite call-rate and cleanup budgets. One candidate completed 300.005 world
   seconds with late body movement and native retirement; the final build also passed an early-disconnect
-  cleanup check. See native research for the distinct executable hashes and results. Hands-on review is pending.
+  cleanup check. See native research for the distinct executable hashes and results. Human five-minute
+  duration, broader contact/camera behavior and clean disconnect acceptance remain pending.
 - Short mode retains eight seconds/256 requests and two creation slots. Sustained mode retains the two-slot
   ownership/storage boundary and a five-minute session ceiling. Two-PC gameplay is still unimplemented.
 - Each PC's world is independent. Shared enemies, items and progression require later authority work.
@@ -50,7 +52,7 @@ Delivery 2 is a manually testable technical preview using one full game and a li
 is the first playable multiplayer exploration prototype. A scripted peer or one-way visual echo cannot complete
 delivery 4. Match both directions; displaying a pose is insufficient if the companion body stops or drifts away.
 
-**Next session verifies the sustained preview hands-on, then starts delivery 4.** Prefer a small executable feature
+**Next session starts delivery 4. Basic manual movement has been confirmed by the user.** Prefer a small executable feature
 and a user launch command as the session output. If one cannot be delivered, record the exact failed operation
 and the smallest code change needed next. Further investigation must resolve a blocker in these four deliveries.
 

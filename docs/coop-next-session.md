@@ -1,21 +1,27 @@
 # Co-op handover and next character milestone
 
-## Next session: review sustained control and connect two actual games
+## Session close: user confirmed manual movement (November 30, 2026)
 
-Latest hands-on retry reached Ready but sent zero horizontal velocity in all 2,720 recorded commands
-(`run-da41fd31c4`). The user did not understand how to steer. Do not count that as manual movement acceptance.
-The helper now has hold-to-move mouse direction buttons and a Movement sent indicator; keyboard control
-remains optional. Releasing the mouse, losing capture/focus or disconnecting cancels movement. Ask the user
-to use these visible controls before treating the manual-control handoff as accepted.
+The user explicitly confirmed that the preview now works after trying the mouse controls, and requested
+stopping development and documenting the session. Basic manual companion steering is accepted by the user.
+Do not ask for the same basic Connect/move proof again unless a new change or reported failure requires it.
+The user's test duration and broader camera/contact/disconnect behavior were not specified. This does not
+establish five-minute human acceptance, two-PC gameplay, shared combat/progression or complete Phase 2.
 
-Latest user feedback: Enter was pressed in the game window, so the manual connection was never requested.
-The helper now has an explicit Connect button in a separate panel above the game, own-window/child keyboard
-routing and visible Connecting / Preparing companion / Ready states. The original Link keeps its normal keys.
-`run-511128c4b1` exercised the actual Connect button through an owned hidden window, reached native readiness,
-moved actor 886/gen3 and completed native cleanup after disconnect; game/peer exits were normal and the source
-save stayed unchanged. Hands-on retry is still required. Do not infer it from the former direct-message tests.
+The latest available user run, `run-95ffc30244`, contains 349 native command records, including 56 nonzero
+horizontal requests, with an unchanged source save and normal game exit. The peer was terminated when the
+run ended (exit 1); its automatic launch/cleanup gates did not pass. Preserve that report unchanged: it does
+not contradict the user's narrower movement confirmation, and it does not prove a clean session retirement.
+Earlier canceled attempts remain evidence. Human feedback is recorded here separately from automatic flags.
 
-Deliveries 1-3 have source implementations. Run the sustained keyboard preview and follow delivery 4 in
+## Resume with delivery 4: connect two actual games
+
+Runtime/controller source checkpoint: `dbbe67d56c5ab0c093edb5a7ea2bff306a5fd3a7` on
+`feature/coop-native-npc-probe`. The local engine and controller are already built; exact launcher, seed,
+executable hashes and closing documentation revision are in ignored build notes. No rebuild is needed merely
+to retry the current preview. Reuse its source and artifacts, rather than replaying completed investigations.
+
+Deliveries 1-3 have source implementations, and the user has accepted basic manual steering. Follow delivery 4 in
 [the playable plan](coop-phase2.md). The target remains two people, each controlling their original local Link
 on a separate PC, with a native remote representation in both directions. The lightweight controller alone
 cannot satisfy that multiplayer target.
@@ -32,7 +38,8 @@ Current source:
 - Sustained mode requires its own exact copied-profile marker, timed mode 12 and a genuinely supporting
   executable, attested by `--probe-coop-activity` and the packaged `native_sustained_control` feature.
 - Launch with `tools/coop_manual_preview.py --seed-profile <offline profile> --sustained`, or generated
-  `start-sustained-preview.bat`. Click Connect in the separate panel; Enter there also connects. WASD/arrows steer; Space brakes; Escape disconnects.
+  `start-sustained-preview.bat`. Click Connect in the separate panel, then hold a mouse direction button. Release stops movement;
+  keyboard control is optional and Escape disconnects.
   Short mode is unchanged. Exact local seed/launcher paths remain in ignored build notes.
 
 Evidence:
@@ -49,7 +56,9 @@ Evidence:
 
 Next implementation:
 
-1. Get hands-on feedback on sustained steering, focus-loss braking, figure/body alignment and stopping.
+1. Start the reciprocal two-game implementation. Preserve separate five-minute hands-on, focus-loss,
+   figure/body fit and clean disconnect checks as remaining acceptance, without blocking code work on a
+   repeated basic-steering demonstration.
 2. Route both original Player captures to separately owned remote actors in two real games; reuse current
    ENet, pose and native-command paths. Define the same-area origin/readiness setup and verify speed mapping
    within the native movement contract. Do not clone Player input/camera/singletons or add teleport fallback.
