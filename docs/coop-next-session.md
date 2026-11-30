@@ -2,6 +2,13 @@
 
 ## Next session: review sustained control and connect two actual games
 
+Latest user feedback: Enter was pressed in the game window, so the manual connection was never requested.
+The helper now has an explicit Connect button in a separate panel above the game, own-window/child keyboard
+routing and visible Connecting / Preparing companion / Ready states. The original Link keeps its normal keys.
+`run-511128c4b1` exercised the actual Connect button through an owned hidden window, reached native readiness,
+moved actor 886/gen3 and completed native cleanup after disconnect; game/peer exits were normal and the source
+save stayed unchanged. Hands-on retry is still required. Do not infer it from the former direct-message tests.
+
 Deliveries 1-3 have source implementations. Run the sustained keyboard preview and follow delivery 4 in
 [the playable plan](coop-phase2.md). The target remains two people, each controlling their original local Link
 on a separate PC, with a native remote representation in both directions. The lightweight controller alone
@@ -19,7 +26,7 @@ Current source:
 - Sustained mode requires its own exact copied-profile marker, timed mode 12 and a genuinely supporting
   executable, attested by `--probe-coop-activity` and the packaged `native_sustained_control` feature.
 - Launch with `tools/coop_manual_preview.py --seed-profile <offline profile> --sustained`, or generated
-  `start-sustained-preview.bat`. Enter connects; WASD/arrows steer; Space brakes; Escape disconnects.
+  `start-sustained-preview.bat`. Click Connect in the separate panel; Enter there also connects. WASD/arrows steer; Space brakes; Escape disconnects.
   Short mode is unchanged. Exact local seed/launcher paths remain in ignored build notes.
 
 Evidence:

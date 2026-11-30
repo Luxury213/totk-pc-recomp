@@ -113,6 +113,7 @@ def package(game, out):
     if record['native_activity_wrapper']:
         lines=['@echo off',f'@rem {GENERATED_MARKER}','setlocal',
                'echo Manual native preview: two attempts, at most 8 world seconds each.',
+               'echo Click Connect in the separate Co-op controller window after loading.',
                'echo Use an OFFLINE profile. The runner copies its save before launching.',
                f'cd /d "{ROOT}"',
                f'"{sys.executable}" "{ROOT / "tools/coop_manual_preview.py"}" --build-dir "{out}" --prompt-seed',

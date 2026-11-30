@@ -1,5 +1,25 @@
 # Co-op native research notes
 
+## Manual connection usability follow-up (November 30, 2026)
+
+The user reported that Enter did nothing and clarified it was pressed in the game window. Its normal input
+is independent of the game-free controller. The earlier run `run-fb91f3c3da` never recorded native readiness;
+the empty peer log did not establish a native engine failure. The launch instructions had not made this
+window distinction clear enough.
+
+The helper now provides an explicit Connect button, a panel above the game, initial interactive focus and
+connection/preparation/ready status. It routes Enter from its child controls through its own message pump;
+no game/global keyboard hook was added. Starting clears keys held before connection, and deactivation still
+brakes movement. Logging distinguishes an opened controller, connection request and native readiness.
+
+A separate old-header check reproduced the child-target queue gap: posting Enter to the instruction child
+never reached the parent handler, while direct parent injection passed. That is an additional regression
+covered by the new queued-input/button tests, not the confirmed reason for the user's game-window attempt.
+`run-511128c4b1` clicked the real button in an owned hidden controller window and reached native readiness,
+movement and cleanup on actor 886/gen3. Control lasted 21.495831 world seconds before the scripted disconnect;
+game/peer exits were normal and the source save stayed unchanged. The engine executable was unchanged.
+Only the controller peer and launcher instructions were updated. User hands-on acceptance remains pending.
+
 ## Renewed five-minute control (November 30, 2026)
 
 Sustained mode is implemented behind an additional exact copied-profile marker. It retains mode-12 ownership,

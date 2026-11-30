@@ -98,7 +98,9 @@ arm this path. The runner verifies the packaged hash, copies the offline save an
 and activity/sustained markers only in the new profile. It refuses to run alongside another full game instance.
 
 1. Wait for the copied save to load and the small controller window to appear.
-2. Press Enter in that window to connect and create the companion. Wait for its title to show the active preview.
+2. Click **Connect** in the separate **Co-op controller** window to connect and create the companion. Enter
+   also works while that window or its button has keyboard focus. Enter in the game controls the original Link.
+   The panel stays above the game and shows Connecting, Preparing companion and Ready; creation takes time.
 3. Use WASD or arrows to steer the native companion on the world X/Z axes. Space brakes; releasing the keys or
    moving focus away stops input. These keys belong to the controller window, without a global keyboard hook.
 4. The original Link keeps the game's normal input/camera; keyboard input applies only to its focused window.
